@@ -8,6 +8,7 @@ import {
   Article,
   ArticleGroup,
   GalleryGroup,
+  normalizeGalleryDate,
   ResumeItem,
   type NavItem,
   type ResumeFile,
@@ -503,14 +504,18 @@ export const getPortfolioContent = cache(async (): Promise<PortfolioContent> => 
       order: group.order,
     }));
 
-    const plainGalleryGroups = dbGalleryGroups.map((group: any) => ({
-      id: group._id?.toString?.() ?? group.slug,
-      title: normalizeString(group.title, "Untitled gallery"),
-      slug: normalizeString(group.slug, "untitled-gallery"),
-      description: typeof group.description === "string" ? group.description : "",
-      images: normalizeGalleryImages(group.images),
-      order: group.order,
-    }));
+    const plainGalleryGroups = dbGalleryGroups.map((group) => {
+      const date = normalizeGalleryDate(group.date);
+      return {
+        id: group._id?.toString?.() ?? String(group.slug ?? ""),
+        title: normalizeString(group.title, "Untitled gallery"),
+        slug: normalizeString(group.slug, "untitled-gallery"),
+        description: typeof group.description === "string" ? group.description : "",
+        images: normalizeGalleryImages(group.images),
+        order: typeof group.order === "number" ? group.order : undefined,
+        ...(date ? { date } : {}),
+      };
+    });
 
     const knownGroupSlugs = new Set(plainArticleGroups.map((group) => group.slug));
     for (const article of plainArticles) {
@@ -664,6 +669,11 @@ async function getNextOrder(db: Db, collection: string): Promise<number> {
   return last ? last.order + 1 : 0;
 }
 
+async function getFirstOrder(db: Db, collection: string): Promise<number> {
+  const first = await db.collection(collection).findOne({ order: { $type: "number" } }, { sort: { order: 1 } });
+  return first && typeof first.order === "number" ? first.order - 1 : 0;
+}
+
 export async function upsertTestimonial(testimonial: { id?: string; quote: string; author: string; role: string }) {
   const quote = testimonial.quote.trim();
   const author = testimonial.author.trim();
@@ -804,10 +814,19 @@ export async function deleteArticleGroup(slug: string) {
   await db.collection("articleGroups").deleteOne({ slug });
 }
 
+async function getUnusedGallerySlug(db: Db, slug: string): Promise<string> {
+  let candidate = slug;
+  for (let suffix = 2; await db.collection("galleryGroups").findOne({ slug: candidate }); suffix++) {
+    candidate = `${slug}-${suffix}`;
+  }
+  return candidate;
+}
+
 export async function upsertGalleryGroup(group: {
   title: string;
   slug: string;
   description?: string;
+  date?: string;
   images?: GalleryImage[];
   order?: number;
   originalSlug?: string;
@@ -815,11 +834,15 @@ export async function upsertGalleryGroup(group: {
   const db = await getDb();
   await ensureBootstrapped(db);
   const title = group.title.trim();
-  const slug = group.slug.trim().toLowerCase();
-  if (!title || !slug) throw new Error("Gallery title and slug are required.");
-  const searchKey = group.originalSlug?.trim().toLowerCase() || slug;
-  const newItemOrder = await getNextOrder(db, "galleryGroups");
+  const requestedSlug = group.slug.trim().toLowerCase();
+  if (!title || !requestedSlug) throw new Error("Gallery title and slug are required.");
+  const originalSlug = group.originalSlug?.trim().toLowerCase();
+  // Two posts can share a title, so a new one must never replace an old one.
+  const slug = originalSlug ? requestedSlug : await getUnusedGallerySlug(db, requestedSlug);
+  const searchKey = originalSlug || slug;
+  const newItemOrder = await getFirstOrder(db, "galleryGroups");
   const images = normalizeGalleryImages(group.images).map((image, index) => ({ ...image, order: index }));
+  const date = normalizeGalleryDate(group.date);
 
   try {
     await db.collection("galleryGroups").updateOne(
@@ -830,8 +853,10 @@ export async function upsertGalleryGroup(group: {
           slug,
           description: group.description?.trim() || "",
           images,
+          ...(date ? { date } : {}),
           ...(typeof group.order === "number" ? { order: group.order } : {}),
         },
+        ...(date ? {} : { $unset: { date: "" } }),
         ...(typeof group.order === "number" ? {} : { $setOnInsert: { order: newItemOrder } }),
       },
       { upsert: true },
