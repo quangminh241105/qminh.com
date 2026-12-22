@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAuthenticatedAdmin } from "@/lib/auth";
-import { writeFile, mkdir } from "fs/promises";
+import { saveUploadedFile } from "@/lib/uploads";
 import { randomUUID } from "node:crypto";
 import path from "path";
 
@@ -166,14 +166,7 @@ export async function POST(req: NextRequest) {
     const timestamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
     const uniqueFilename = `${filePrefix}-${timestamp}-${randomUUID().slice(0, 8)}${extension}`;
 
-    const uploadsDir = path.join(process.cwd(), "public", "uploads", ...folderSegments);
-    await mkdir(uploadsDir, { recursive: true });
-
-    const filePath = path.join(uploadsDir, uniqueFilename);
-    await writeFile(filePath, buffer);
-
-    const relativePath = [...folderSegments, uniqueFilename].join("/");
-    const publicUrl = `/uploads/${relativePath}`;
+    const publicUrl = await saveUploadedFile([...folderSegments, uniqueFilename], buffer, file.type);
 
     return NextResponse.json({
       ok: true,

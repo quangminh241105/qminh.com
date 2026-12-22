@@ -2572,7 +2572,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                 Direct Media Uploader
               </h2>
               <p className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
-                Upload pictures or videos to your local server storage (<code className="font-bold">/public/uploads/</code>).
+                Upload pictures or videos to your site. They are served from <code className="font-bold">/uploads/</code>.
               </p>
             </div>
 

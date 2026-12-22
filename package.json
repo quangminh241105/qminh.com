@@ -10,6 +10,7 @@
     "seed:articles": "node --env-file-if-exists=.env.local --env-file-if-exists=.env scripts/seed-articles.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1195.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.42.2",

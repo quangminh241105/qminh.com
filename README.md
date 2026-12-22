@@ -114,6 +114,21 @@ Uploaded CVs and other media are stored in `public/uploads` and served through t
 
 Admin uploads are validated by purpose: JPG/JPEG, PNG, WEBP, and GIF images are limited to 15MB; MP4, WEBM, OGV, and MOV videos are limited to 50MB; and DOC, DOCX, and PDF CV files are limited to 10MB. MIME type, extension, and file signature must agree. New files are renamed with a predictable timestamped name and grouped into folders such as `projects/<slug>/thumbnail`, `blogs/<group>/<slug>/content`, and `profile/avatar`.
 
+## Upload storage
+
+Uploads are saved in `public/uploads` by default. They can be kept in a self-hosted, S3-compatible [Garage](https://garagehq.deuxfleurs.fr/) container instead. Public URLs stay `/uploads/...` either way, so saved content does not change.
+
+1. Fill in the `S3_*` and `GARAGE_*` values from `.env.example`, but leave `S3_ENDPOINT` empty. In production, set them in the Jenkins `qminh-env` credential and deploy.
+2. On the server, start Garage from the deploy folder: `docker compose -f docker-compose.garage.yml up -d`
+3. Set `S3_ENDPOINT=http://127.0.0.1:3900` and deploy again. New uploads now go to Garage, and older files are still served from the folder.
+4. Copy the older files: `docker exec <app-container> node scripts/migrate-uploads-to-s3.mjs --dry-run`, then again without `--dry-run`. Local files are kept.
+
+Garage's web console is on port 3903 of the server only. Open it through a tunnel, `ssh -L 3903:127.0.0.1:3903 <server>`, then visit http://localhost:3903 and sign in with `GARAGE_ADMIN_TOKEN`.
+
+Garage still stores its data on that server's disk, in the `garage-meta` and `garage-data` Docker volumes. Back up both: they do not protect against a disk failure.
+
+To go back to folder storage, first copy any files uploaded since the switch out of the bucket, then clear `S3_ENDPOINT`.
+
 ## Project Structure
 
 - app: routes and pages
