@@ -2,12 +2,13 @@ import ProjectCard from "@/components/ProjectCard";
 import QminhFlowCard from "@/components/QminhFlowCard";
 import SectionTitle from "@/components/SectionTitle";
 import { getPortfolioContent } from "@/lib/portfolio-db";
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Projects | Quang Minh",
   description: "Selected web projects by Quang Minh, with a focus on clean architecture and practical UX.",
-};
+  path: "/projects",
+});
 
 export default async function ProjectsPage() {
   const portfolio = await getPortfolioContent();

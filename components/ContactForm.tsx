@@ -6,7 +6,7 @@ import { MailIcon } from "@/components/icons";
 const inputClassName =
   "border-2 border-black bg-white px-3.5 py-2.5 font-mono text-sm text-black outline-none focus:bg-blue-50 focus:border-blue-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white dark:focus:border-blue-400";
 
-export default function ContactForm() {
+export default function ContactForm({ email: recipient }: { email: string }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
@@ -15,7 +15,7 @@ export default function ContactForm() {
     event.preventDefault();
     const subject = encodeURIComponent(`Portfolio contact from ${name}`);
     const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\n${message}`);
-    window.location.href = `mailto:phamlequangminh2411@gmail.com?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:${recipient}?subject=${subject}&body=${body}`;
   }
 
   return (

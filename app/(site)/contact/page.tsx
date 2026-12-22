@@ -3,13 +3,19 @@ import SectionTitle from "@/components/SectionTitle";
 import { getPortfolioContent } from "@/lib/portfolio-db";
 import { GitHubIcon, InstagramIcon, LinkedInIcon, MailIcon, TerminalIcon, ExternalLinkIcon } from "@/components/icons";
 import { getSocialHoverClasses } from "@/components/social";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMetadata({
   title: "Contact | Quang Minh",
-};
+  description: "Get in touch with Quang Minh about internships, freelance work, or collaboration.",
+  path: "/contact",
+});
 
 export default async function ContactPage() {
   const portfolio = await getPortfolioContent();
+
+  const mailLink = portfolio.socialLinks.find((link) => link.href.toLowerCase().startsWith("mailto:"));
+  const email = mailLink?.href.slice("mailto:".length).split("?")[0];
 
   const getSocialIcon = (label: string) => {
     const l = label.toLowerCase();
@@ -29,7 +35,7 @@ export default async function ContactPage() {
       />
 
       <section className="mt-10 grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
-        <ContactForm />
+        {email ? <ContactForm email={email} /> : null}
 
         <aside className="border-2 border-black bg-white p-6 sm:p-8 shadow-[4px_4px_0px_#000000] dark:border-blue-400 dark:bg-zinc-900 dark:shadow-[4px_4px_0px_#000000] flex flex-col justify-between">
           <div>

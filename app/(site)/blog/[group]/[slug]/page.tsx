@@ -5,6 +5,7 @@ import { marked } from "marked";
 import SectionTitle from "@/components/SectionTitle";
 import ContentSections from "@/components/ContentSections";
 import { getPortfolioContent } from "@/lib/portfolio-db";
+import { pageMetadata } from "@/lib/seo";
 import type { Metadata } from "next";
 
 type PageProps = {
@@ -17,7 +18,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const article = portfolio.articles.find((item) => item.slug === slug);
 
   return article
-    ? { title: `${article.title} | Quang Minh`, description: article.excerpt }
+    ? pageMetadata({
+        title: `${article.title} | Quang Minh`,
+        description: article.excerpt,
+        path: `/blog/${article.groupSlug}/${article.slug}`,
+        image: article.thumbnail,
+        type: "article",
+      })
     : { title: "Article not found | Quang Minh" };
 }
 

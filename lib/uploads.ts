@@ -1,44 +1,69 @@
-import { unlink } from "node:fs/promises";
-import path from "node:path";
+import { deleteObject, listObjects, openObject, putObject, type OpenedObject } from "@/lib/storage";
 
-export const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads");
+export type UploadedFile = { url: string; name: string; folder: string; size: number; modifiedAt: string };
 
-function resolveUploadedFile(url: string) {
+function toKey(segments: string[]): string | null {
+  const isUnsafe = (segment: string) =>
+    !segment || segment === "." || segment === ".." || /[/\\\0]/.test(segment);
+  return segments.length === 0 || segments.some(isUnsafe) ? null : segments.join("/");
+}
+
+function toUrl(key: string): string {
+  return `/uploads/${key.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+function keyFromUrl(url: string): string | null {
   try {
-    const pathname = new URL(url, "http://local-upload-host").pathname;
-    if (!pathname.startsWith("/uploads/")) return null;
-
-    const segments = pathname
-      .slice("/uploads/".length)
-      .split("/")
-      .map((segment) => decodeURIComponent(segment));
-    if (
-      segments.length === 0 ||
-      segments.some((segment) => !segment || segment === "." || segment === ".." || segment.includes("/") || segment.includes("\\") || segment.includes("\0"))
-    ) {
-      return null;
-    }
-
-    const root = path.resolve(UPLOAD_DIR);
-    const candidate = path.resolve(root, ...segments);
-    return candidate.startsWith(`${root}${path.sep}`) ? candidate : null;
+    const { origin, pathname } = new URL(url, "http://local-upload-host");
+    if (origin !== "http://local-upload-host" || !pathname.startsWith("/uploads/")) return null;
+    return toKey(pathname.slice("/uploads/".length).split("/").map(decodeURIComponent));
   } catch {
     return null;
   }
 }
 
+/** Stores a file and returns its public URL. */
+export async function saveUploadedFile(segments: string[], data: Buffer, contentType: string): Promise<string> {
+  const key = toKey(segments);
+  if (!key) throw new Error("Invalid upload path.");
+  await putObject(key, data, contentType);
+  return toUrl(key);
+}
+
+/** Opens a file by its decoded path segments. Returns null when the path itself is invalid. */
+export async function openUploadedFile(
+  segments: string[],
+  options?: { range?: string | null; headOnly?: boolean },
+): Promise<OpenedObject | null> {
+  const key = toKey(segments);
+  return key ? openObject(key, options) : null;
+}
+
+/** Lists every uploaded file, newest first. */
+export async function listUploadedFiles(): Promise<UploadedFile[]> {
+  const objects = await listObjects();
+  return objects
+    .sort((a, b) => b.modifiedAt.getTime() - a.modifiedAt.getTime())
+    .map(({ key, size, modifiedAt }) => {
+      const slash = key.lastIndexOf("/");
+      return {
+        url: toUrl(key),
+        name: key.slice(slash + 1),
+        folder: slash === -1 ? "" : key.slice(0, slash),
+        size,
+        modifiedAt: modifiedAt.toISOString(),
+      };
+    });
+}
+
 export async function deleteUploadedFile(url: string | undefined | null): Promise<void> {
-  if (!url) return;
-  const filePath = resolveUploadedFile(url);
-  if (!filePath) return;
+  const key = url ? keyFromUrl(url) : null;
+  if (!key) return;
 
   try {
-    await unlink(filePath);
+    await deleteObject(key);
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT") {
-      console.error("[uploads] Failed to delete file:", url, error);
-    }
+    console.error("[uploads] Failed to delete file:", url, error);
   }
 }
 

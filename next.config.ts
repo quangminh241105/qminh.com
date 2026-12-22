@@ -10,7 +10,7 @@ const securityHeaders = [
       "img-src 'self' data: blob: https:",
       "media-src 'self' data: blob: https:",
       "font-src 'self' data:",
-      "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://westreamf1.st",
+      "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
       "connect-src 'self'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -34,7 +34,8 @@ const nextConfig: NextConfig = {
   // Server Actions from an older build.
   deploymentId: process.env.NEXT_DEPLOYMENT_ID,
   allowedDevOrigins: ["qminh.com", "localhost:3000"],
-  serverExternalPackages: ["mongodb"],
+  // The S3 client is also loaded by scripts/migrate-uploads-to-s3.mjs in the image.
+  serverExternalPackages: ["mongodb", "@aws-sdk/client-s3"],
   images: {
     remotePatterns: [
       {

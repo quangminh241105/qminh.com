@@ -7,11 +7,17 @@ import {
   SESSION_COOKIE_NAME,
   signSession,
   verifyAdminPassword,
+  isAdminAuthConfigured,
   isAuthenticatedAdmin,
 } from "@/lib/auth";
 import {
   updateProfile,
   updateResumeFile,
+  updateSiteLinks,
+  reorderItems,
+  upsertTestimonial,
+  deleteTestimonial,
+  type SortableCollection,
   upsertProject,
   deleteProject,
   upsertArticle,
@@ -25,9 +31,14 @@ import {
   upsertResumeItem,
   deleteResumeItem,
 } from "@/lib/portfolio-db";
-import type { ContentLayout, ContentSection, GalleryImage, ResumeFile } from "@/lib/portfolio";
+import type { ContentLayout, ContentSection, GalleryImage, NavItem, ResumeFile, SocialLink } from "@/lib/portfolio";
+import { deleteUploadedFile } from "@/lib/uploads";
 
 export async function loginAdminAction(_prevState: unknown, formData: FormData) {
+  if (!isAdminAuthConfigured()) {
+    return { error: "Admin login is disabled: set ADMIN_API_KEY and ADMIN_SESSION_SECRET on the server." };
+  }
+
   const password = formData.get("password") as string;
   if (!password || !verifyAdminPassword(password)) {
     return { error: "Invalid Admin Key / Password" };
@@ -235,6 +246,78 @@ export async function deleteResumeItemServerAction(title: string) {
   }
 }
 
+const SORTABLE_COLLECTIONS: SortableCollection[] = ["projects", "galleryGroups", "skills", "resumeItems", "testimonials"];
+
+export async function reorderItemsServerAction(collection: SortableCollection, ids: string[]) {
+  try {
+    await requireAuth();
+    if (!SORTABLE_COLLECTIONS.includes(collection)) throw new Error("This list cannot be reordered.");
+    await reorderItems(collection, ids);
+    revalidatePath("/", "layout");
+    return { ok: true } as const;
+  } catch (error) {
+    return actionFailure(error, "Failed to save the new order.");
+  }
+}
+
+function cleanLinks(links: { label: string; href: string }[]) {
+  return links
+    .map((link) => ({ label: link.label.trim(), href: link.href.trim() }))
+    .filter((link) => link.label || link.href)
+    .map((link) => {
+      if (!link.label || !link.href) throw new Error("Every link needs both a label and a URL.");
+      if (!/^(https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(link.href)) {
+        throw new Error(`"${link.href}" must start with https://, http://, mailto:, tel:, or / for a page on this site.`);
+      }
+      return link;
+    });
+}
+
+export async function saveSiteLinksServerAction(data: { navItems: NavItem[]; socialLinks: SocialLink[] }) {
+  try {
+    await requireAuth();
+    await updateSiteLinks({ navItems: cleanLinks(data.navItems), socialLinks: cleanLinks(data.socialLinks) });
+    revalidatePath("/", "layout");
+    return { ok: true } as const;
+  } catch (error) {
+    return actionFailure(error, "Failed to save links.");
+  }
+}
+
+export async function saveTestimonialServerAction(data: { id?: string; quote: string; author: string; role: string }) {
+  try {
+    await requireAuth();
+    await upsertTestimonial(data);
+    revalidatePath("/", "layout");
+    return { ok: true } as const;
+  } catch (error) {
+    return actionFailure(error, "Failed to save testimonial.");
+  }
+}
+
+export async function deleteTestimonialServerAction(id: string) {
+  try {
+    await requireAuth();
+    await deleteTestimonial(id);
+    revalidatePath("/", "layout");
+    return { ok: true } as const;
+  } catch (error) {
+    return actionFailure(error, "Failed to delete testimonial.");
+  }
+}
+
+export async function saveResumeFileServerAction(file: ResumeFile) {
+  try {
+    await requireAuth();
+    const replacedUrl = await updateResumeFile(file);
+    await deleteUploadedFile(replacedUrl);
+    revalidatePath("/", "layout");
+    return { ok: true } as const;
+  } catch (error) {
+    return actionFailure(error, "Failed to save the CV.");
+  }
+}
+
 function actionFailure(error: unknown, fallback: string): { ok: false; error: string } {
   console.error(fallback, error);
   if (error instanceof Error && error.message === "Unauthorized") {
@@ -249,107 +332,6 @@ function actionFailure(error: unknown, fallback: string): { ok: false; error: st
     ok: false,
     error: error instanceof Error ? error.message : fallback,
   };
-}
-
-// Compatibility actions used by the admin panels.
-export async function logoutAction() {
-  const cookieStore = await cookies();
-  cookieStore.delete(SESSION_COOKIE_NAME);
-}
-
-export async function updateProfileAction(data: {
-  name: string;
-  profession: string;
-  tagline: string;
-  location: string;
-  avatar?: string;
-  navItems?: unknown;
-  socialLinks?: unknown;
-  resumeFile?: unknown;
-  quickSummary: string[];
-  about: { intro: string; background: string; interests: string[] };
-}) {
-  await requireAuth();
-  await updateProfile(data as Parameters<typeof updateProfile>[0]);
-  revalidatePath("/", "layout");
-}
-
-export async function upsertProjectAction(data: {
-  id?: string;
-  title: string;
-  summary: string;
-  technologies: string[];
-  repoUrl: string;
-  demoUrl: string;
-  featured: boolean;
-  layout?: ContentLayout;
-  sections?: ContentSection[];
-  thumbnail?: string;
-  images?: string[];
-  videoUrl?: string;
-  customVars?: Record<string, string>;
-}) {
-  await requireAuth();
-  await upsertProject({
-    title: data.title,
-    summary: data.summary,
-    technologies: data.technologies,
-    repoUrl: data.repoUrl,
-    demoUrl: data.demoUrl,
-    featured: data.featured,
-    layout: data.layout,
-    sections: data.sections,
-    thumbnail: data.thumbnail,
-    pictures: data.images,
-    videos: data.videoUrl ? [data.videoUrl] : [],
-    customVariables: data.customVars,
-  });
-  revalidatePath("/", "layout");
-}
-
-export async function deleteProjectAction(id: string) {
-  await requireAuth();
-  await deleteProject(id);
-  revalidatePath("/", "layout");
-}
-
-export async function upsertArticleAction(data: {
-  id?: string;
-  title: string;
-  excerpt: string;
-  slug: string;
-  groupSlug?: string;
-  publishedAt: string;
-  featured?: boolean;
-  layout?: ContentLayout;
-  sections?: ContentSection[];
-  body?: string;
-  coverImage?: string;
-  thumbnail?: string;
-  videoUrl?: string;
-}) {
-  await requireAuth();
-  await upsertArticle({
-    title: data.title,
-    excerpt: data.excerpt,
-    slug: data.slug,
-    groupSlug: data.groupSlug,
-    publishedAt: data.publishedAt,
-    featured: data.featured,
-    layout: data.layout,
-    sections: data.sections,
-    content: data.body ?? "",
-    thumbnail: data.thumbnail || data.coverImage,
-    pictures: data.coverImage ? [data.coverImage] : [],
-    videos: data.videoUrl ? [data.videoUrl] : [],
-  });
-  revalidatePath("/", "layout");
-}
-
-export async function deleteArticleAction(id: string) {
-  await requireAuth();
-  await deleteArticle(id);
-  revalidatePath("/", "layout");
 }
 
 export async function upsertArticleGroupAction(data: {
@@ -395,6 +377,7 @@ export async function saveGalleryGroupServerAction(data: {
   title: string;
   slug: string;
   description: string;
+  date?: string;
   images: GalleryImage[];
   order?: number;
   originalSlug?: string;
@@ -420,34 +403,4 @@ export async function deleteGalleryGroupServerAction(slug: string) {
   } catch (error) {
     return actionFailure(error, "Failed to delete gallery group.");
   }
-}
-
-export async function upsertSkillAction(data: { id?: string; name: string; category: string; level: number }) {
-  await requireAuth();
-  await upsertSkill(data);
-  revalidatePath("/", "layout");
-}
-
-export async function deleteSkillAction(id: string) {
-  await requireAuth();
-  await deleteSkill(id);
-  revalidatePath("/", "layout");
-}
-
-export async function upsertResumeItemAction(data: { id?: string; period: string; title: string; details: string }) {
-  await requireAuth();
-  await upsertResumeItem(data);
-  revalidatePath("/", "layout");
-}
-
-export async function deleteResumeItemAction(id: string) {
-  await requireAuth();
-  await deleteResumeItem(id);
-  revalidatePath("/", "layout");
-}
-
-export async function updateResumeFileAction(file: ResumeFile) {
-  await requireAuth();
-  await updateResumeFile(file);
-  revalidatePath("/", "layout");
 }

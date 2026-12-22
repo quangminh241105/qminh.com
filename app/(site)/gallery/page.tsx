@@ -1,80 +1,92 @@
-import type { Metadata } from "next";
-import SectionTitle from "@/components/SectionTitle";
+import GalleryFeed from "@/components/GalleryFeed";
 import { ImageIcon } from "@/components/icons";
 import { getPortfolioContent } from "@/lib/portfolio-db";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Gallery | Quang Minh",
-  description: "Grouped snapshots, experiments, and visual notes from Quang Minh.",
-};
+  description: "Photos, snapshots, and visual memories from Quang Minh.",
+  path: "/gallery",
+});
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export default async function GalleryPage() {
   const portfolio = await getPortfolioContent();
+  const posts = portfolio.galleryGroups.filter((group) => group.images.length > 0);
+  const totalPhotos = posts.reduce((sum, post) => sum + post.images.length, 0);
+  const initials = getInitials(portfolio.name);
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-      <SectionTitle
-        eyebrow="Gallery"
-        title="Snapshots, experiments, and little wins"
-        description="Explore selected moments, experiments, and visual notes from my work and creative process."
-        tone="neutral"
-      />
-
-      {portfolio.galleryGroups.length > 0 ? (
-        <div className="mt-10 space-y-14">
-          {portfolio.galleryGroups.map((group) => (
-            <section key={group.slug} aria-labelledby={`gallery-${group.slug}`}>
-              <div className="mb-5 flex flex-col gap-3 border-b-2 border-black pb-4 sm:flex-row sm:items-end sm:justify-between dark:border-zinc-700">
-                <div>
-                  <p className="font-mono text-[11px] font-black uppercase tracking-[0.2em] text-blue-700 dark:text-blue-300">
-                    /{group.slug}
-                  </p>
-                  <h2 id={`gallery-${group.slug}`} className="mt-1 font-mono text-2xl font-black uppercase text-black dark:text-white">
-                    {group.title}
-                  </h2>
-                  {group.description ? (
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600 dark:text-zinc-400">{group.description}</p>
-                  ) : null}
-                </div>
-                <span className="inline-flex w-fit items-center gap-1.5 border-2 border-black bg-[#ffe600] px-2.5 py-1 font-mono text-[10px] font-black uppercase text-black shadow-[2px_2px_0px_#000000]">
-                  <ImageIcon className="h-3.5 w-3.5" />
-                  {group.images.length} frame{group.images.length === 1 ? "" : "s"}
-                </span>
-              </div>
-
-              {group.images.length > 0 ? (
-                <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
-                  {group.images.map((image, index) => (
-                    <figure key={`${image.url}-${index}`} className="group relative mb-3 break-inside-avoid overflow-hidden border-2 border-black bg-zinc-200 shadow-[3px_3px_0px_#000000] dark:border-zinc-600 dark:bg-zinc-800 dark:shadow-[3px_3px_0px_#ffffff]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={image.url}
-                        alt={image.alt || `${group.title} image ${index + 1}`}
-                        className="block h-auto w-full grayscale-[15%] transition duration-300 group-hover:scale-105 group-hover:grayscale-0"
-                      />
-                      {image.caption ? (
-                        <figcaption className="absolute inset-x-0 bottom-0 translate-y-full bg-black/85 px-3 py-2 font-mono text-[11px] leading-4 text-white transition-transform duration-200 group-hover:translate-y-0">
-                          {image.caption}
-                        </figcaption>
-                      ) : null}
-                    </figure>
-                  ))}
-                </div>
-              ) : (
-                <div className="border-2 border-dashed border-black p-8 text-center font-mono text-xs font-bold uppercase text-zinc-500 dark:border-zinc-700">
-                  This collection is ready for its first image.
-                </div>
-              )}
-            </section>
-          ))}
+    <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+      <section
+        aria-label="Gallery profile"
+        className="flex flex-col items-center gap-6 border-b-2 border-black pb-8 text-center sm:flex-row sm:items-center sm:gap-10 sm:text-left dark:border-zinc-700"
+      >
+        <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-black bg-[#ffe600] font-mono text-2xl font-black uppercase text-black shadow-[4px_4px_0px_#000000] sm:h-28 sm:w-28 dark:border-zinc-200 dark:shadow-[4px_4px_0px_#ffe600]">
+          {portfolio.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={portfolio.avatar} alt={portfolio.name} className="h-full w-full object-cover" />
+          ) : (
+            <span>{initials}</span>
+          )}
         </div>
-      ) : (
-        <div className="mt-10 border-2 border-dashed border-black p-12 text-center dark:border-zinc-700">
-          <ImageIcon className="mx-auto h-10 w-10" />
-          <p className="mt-4 font-mono text-sm font-black uppercase text-black dark:text-white">Gallery is waiting for uploads.</p>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">Create your first image group from the admin dashboard.</p>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-col items-center gap-2 sm:flex-row sm:items-baseline sm:gap-3">
+            <h1 className="font-mono text-2xl font-black uppercase tracking-tight text-black sm:text-3xl dark:text-white">
+              {portfolio.name}
+            </h1>
+            <span className="border border-black bg-[#ffe600] px-2 py-0.5 font-mono text-[11px] font-black uppercase tracking-wider text-black">
+              Gallery
+            </span>
+          </div>
+
+          <p className="mt-2 max-w-xl text-sm leading-6 text-zinc-700 sm:text-base dark:text-zinc-300">
+            {portfolio.tagline}
+          </p>
+
+          <dl className="mt-4 flex flex-wrap justify-center gap-4 sm:justify-start sm:gap-6">
+            <div className="flex items-baseline gap-1.5 border-2 border-black bg-white px-3 py-1 shadow-[2px_2px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-[2px_2px_0px_#ffffff]">
+              <dt className="order-2 font-mono text-xs font-bold uppercase text-zinc-600 dark:text-zinc-400">
+                {posts.length === 1 ? "post" : "posts"}
+              </dt>
+              <dd className="order-1 font-mono text-sm font-black text-black dark:text-[#ffe600]">
+                {posts.length}
+              </dd>
+            </div>
+            <div className="flex items-baseline gap-1.5 border-2 border-black bg-white px-3 py-1 shadow-[2px_2px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-[2px_2px_0px_#ffffff]">
+              <dt className="order-2 font-mono text-xs font-bold uppercase text-zinc-600 dark:text-zinc-400">
+                {totalPhotos === 1 ? "photo" : "photos"}
+              </dt>
+              <dd className="order-1 font-mono text-sm font-black text-black dark:text-[#ffe600]">
+                {totalPhotos}
+              </dd>
+            </div>
+          </dl>
         </div>
-      )}
+      </section>
+
+      <section aria-label="Gallery posts" className="mt-6 sm:mt-8">
+        {posts.length > 0 ? (
+          <GalleryFeed posts={posts} authorName={portfolio.name} authorAvatar={portfolio.avatar} />
+        ) : (
+          <div className="border-2 border-dashed border-black p-12 text-center dark:border-zinc-700">
+            <ImageIcon className="mx-auto h-10 w-10 text-zinc-500 dark:text-zinc-400" />
+            <p className="mt-4 font-mono text-sm font-black uppercase text-black dark:text-white">
+              No posts yet.
+            </p>
+            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+              Photos and memories will appear here soon.
+            </p>
+          </div>
+        )}
+      </section>
     </main>
   );
 }

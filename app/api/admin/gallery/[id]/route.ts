@@ -21,8 +21,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       title: typeof body.title === "string" ? body.title : "",
       slug: typeof body.slug === "string" ? body.slug : decodeURIComponent(id),
       description: typeof body.description === "string" ? body.description : "",
+      date: typeof body.date === "string" ? body.date : undefined,
       images: Array.isArray(body.images) ? body.images : [],
-      order: body.order,
+      order: typeof body.order === "number" ? body.order : undefined,
     });
     return NextResponse.json({ ok: true, message: "Gallery group updated" });
   } catch (error: unknown) {

@@ -8,6 +8,7 @@ import {
   Article,
   ArticleGroup,
   GalleryGroup,
+  normalizeGalleryDate,
   ResumeItem,
   type NavItem,
   type ResumeFile,
@@ -18,7 +19,7 @@ import {
   type ContentSectionPlacement,
   type GalleryImage,
 } from "@/lib/portfolio";
-import type { Db } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 
 type AboutSection = {
   intro: string;
@@ -119,6 +120,28 @@ function normalizeSocialLinks(value: unknown): SocialLink[] {
   return normalized.length > 0 ? normalized : [...portfolioStore.socialLinks];
 }
 
+// Links saved from the admin panel are shown exactly as entered.
+function readSavedLinks(value: unknown): { label: string; href: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) =>
+    isRecord(item) && typeof item.label === "string" && typeof item.href === "string"
+      ? [{ label: item.label, href: item.href }]
+      : [],
+  );
+}
+
+function normalizeResumeFile(value: unknown): ResumeFile | undefined {
+  if (!isRecord(value) || typeof value.url !== "string" || !value.url) return undefined;
+  if (value.format !== "doc" && value.format !== "docx" && value.format !== "pdf") return undefined;
+  return {
+    url: value.url,
+    name: normalizeString(value.name, "resume"),
+    size: typeof value.size === "number" ? value.size : 0,
+    format: value.format,
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : "",
+  };
+}
+
 function normalizeAbout(value: unknown): AboutSection {
   const about = isRecord(value) ? value : {};
   return {
@@ -211,6 +234,8 @@ export async function checkDbHealth(): Promise<{ ok: boolean; database: string; 
 async function ensureBootstrapped(db: Db) {
   if (bootstrapped) return;
 
+  // Sample content is only seeded into collections that did not exist yet, so
+  // deleting every item from the admin panel does not bring the samples back.
   try {
     const collections = await db.listCollections().toArray();
     const names = new Set(collections.map((c) => c.name));
@@ -240,7 +265,7 @@ async function ensureBootstrapped(db: Db) {
       await db.createCollection("skills");
     }
     const skillsCount = await db.collection("skills").countDocuments();
-    if (skillsCount === 0) {
+    if (!names.has("skills") && skillsCount === 0) {
       await db.collection("skills").insertMany(
         portfolioStore.skills.map((s, idx) => ({
           name: s.name,
@@ -258,7 +283,7 @@ async function ensureBootstrapped(db: Db) {
       await db.createCollection("projects");
     }
     const projectsCount = await db.collection("projects").countDocuments();
-    if (projectsCount === 0) {
+    if (!names.has("projects") && projectsCount === 0 && portfolioStore.projects.length > 0) {
       await db.collection("projects").insertMany(
         portfolioStore.projects.map((p, idx) => ({
           title: p.title,
@@ -286,7 +311,7 @@ async function ensureBootstrapped(db: Db) {
       await db.createCollection("testimonials");
     }
     const testCount = await db.collection("testimonials").countDocuments();
-    if (testCount === 0) {
+    if (!names.has("testimonials") && testCount === 0 && portfolioStore.testimonials.length > 0) {
       await db.collection("testimonials").insertMany(
         portfolioStore.testimonials.map((t, idx) => ({
           quote: t.quote,
@@ -303,7 +328,7 @@ async function ensureBootstrapped(db: Db) {
       await db.createCollection("articleGroups");
     }
     const articleGroupsCount = await db.collection("articleGroups").countDocuments();
-    if (articleGroupsCount === 0) {
+    if (!names.has("articleGroups") && articleGroupsCount === 0) {
       await db.collection("articleGroups").insertMany(
         portfolioStore.articleGroups.map((group, idx) => ({
           name: group.name,
@@ -322,7 +347,7 @@ async function ensureBootstrapped(db: Db) {
       await db.createCollection("articles");
     }
     const articleCount = await db.collection("articles").countDocuments();
-    if (articleCount === 0) {
+    if (!names.has("articles") && articleCount === 0) {
       await db.collection("articles").insertMany(
         portfolioStore.articles.map((a, idx) => ({
           title: a.title,
@@ -356,7 +381,7 @@ async function ensureBootstrapped(db: Db) {
       await db.createCollection("resumeItems");
     }
     const resumeCount = await db.collection("resumeItems").countDocuments();
-    if (resumeCount === 0) {
+    if (!names.has("resumeItems") && resumeCount === 0) {
       await db.collection("resumeItems").insertMany(
         portfolioStore.resume.map((r, idx) => ({
           period: r.period,
@@ -432,7 +457,8 @@ export const getPortfolioContent = cache(async (): Promise<PortfolioContent> => 
       };
     });
 
-    const plainTestimonials = dbTestimonials.map((t: any) => ({
+    const plainTestimonials = dbTestimonials.map((t) => ({
+      id: t._id.toString(),
       quote: t.quote,
       author: t.author,
       role: t.role,
@@ -478,14 +504,18 @@ export const getPortfolioContent = cache(async (): Promise<PortfolioContent> => 
       order: group.order,
     }));
 
-    const plainGalleryGroups = dbGalleryGroups.map((group: any) => ({
-      id: group._id?.toString?.() ?? group.slug,
-      title: normalizeString(group.title, "Untitled gallery"),
-      slug: normalizeString(group.slug, "untitled-gallery"),
-      description: typeof group.description === "string" ? group.description : "",
-      images: normalizeGalleryImages(group.images),
-      order: group.order,
-    }));
+    const plainGalleryGroups = dbGalleryGroups.map((group) => {
+      const date = normalizeGalleryDate(group.date);
+      return {
+        id: group._id?.toString?.() ?? String(group.slug ?? ""),
+        title: normalizeString(group.title, "Untitled gallery"),
+        slug: normalizeString(group.slug, "untitled-gallery"),
+        description: typeof group.description === "string" ? group.description : "",
+        images: normalizeGalleryImages(group.images),
+        order: typeof group.order === "number" ? group.order : undefined,
+        ...(date ? { date } : {}),
+      };
+    });
 
     const knownGroupSlugs = new Set(plainArticleGroups.map((group) => group.slug));
     for (const article of plainArticles) {
@@ -511,14 +541,18 @@ export const getPortfolioContent = cache(async (): Promise<PortfolioContent> => 
       order: r.order,
     }));
 
+    const linksCustomized = profileDoc.linksCustomized === true;
+
     return {
       name: profileDoc.name || portfolioStore.name,
       profession: profileDoc.profession || portfolioStore.profession,
       tagline: profileDoc.tagline || portfolioStore.tagline,
       location: profileDoc.location || portfolioStore.location,
       avatar: typeof profileDoc.avatar === "string" && profileDoc.avatar.trim() ? profileDoc.avatar : portfolioStore.avatar,
-      navItems: normalizeNavItems(profileDoc.navItems),
-      socialLinks: withCanonicalSocialLinks(normalizeSocialLinks(profileDoc.socialLinks)),
+      navItems: linksCustomized ? readSavedLinks(profileDoc.navItems) : normalizeNavItems(profileDoc.navItems),
+      socialLinks: linksCustomized
+        ? readSavedLinks(profileDoc.socialLinks)
+        : withCanonicalSocialLinks(normalizeSocialLinks(profileDoc.socialLinks)),
       quickSummary: withUpdatedQuickSummary(normalizeStringArray(profileDoc.quickSummary, portfolioStore.quickSummary)),
       about: normalizeAbout(profileDoc.about),
       skills: plainSkills,
@@ -529,6 +563,7 @@ export const getPortfolioContent = cache(async (): Promise<PortfolioContent> => 
       articleGroups: plainArticleGroups,
       galleryGroups: plainGalleryGroups,
       resume: plainResume,
+      resumeFile: normalizeResumeFile(profileDoc.resumeFile),
       source: "db",
     };
   } catch (error) {
@@ -594,14 +629,75 @@ export async function updateProfile(data: {
   );
 }
 
-export async function updateResumeFile(file: ResumeFile): Promise<void> {
+export async function updateSiteLinks(data: { navItems: NavItem[]; socialLinks: SocialLink[] }): Promise<void> {
   const db = await getDb();
   await ensureBootstrapped(db);
   await db.collection("profile").updateOne(
     {},
-    { $set: { resumeFile: { ...file, updatedAt: new Date().toISOString() }, updatedAt: new Date() } },
+    { $set: { ...data, linksCustomized: true, updatedAt: new Date() } },
     { upsert: true },
   );
+}
+
+/** Stores the public CV and returns the URL of the file it replaced, if any. */
+export async function updateResumeFile(file: ResumeFile): Promise<string | undefined> {
+  const db = await getDb();
+  await ensureBootstrapped(db);
+  const previous = await db.collection("profile").findOneAndUpdate(
+    {},
+    { $set: { resumeFile: { ...file, updatedAt: new Date().toISOString() }, updatedAt: new Date() } },
+    { upsert: true, returnDocument: "before" },
+  );
+  const previousUrl = normalizeResumeFile(previous?.resumeFile)?.url;
+  return previousUrl === file.url ? undefined : previousUrl;
+}
+
+export type SortableCollection = "projects" | "galleryGroups" | "skills" | "resumeItems" | "testimonials";
+
+/** Saves the display order of a collection from a list of ids. */
+export async function reorderItems(collection: SortableCollection, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  if (!ids.every((id) => ObjectId.isValid(id))) throw new Error("Invalid item id. Reload the dashboard and try again.");
+  const db = await getDb();
+  await db.collection(collection).bulkWrite(
+    ids.map((id, order) => ({ updateOne: { filter: { _id: new ObjectId(id) }, update: { $set: { order } } } })),
+  );
+}
+
+async function getNextOrder(db: Db, collection: string): Promise<number> {
+  const last = await db.collection(collection).findOne({ order: { $type: "number" } }, { sort: { order: -1 } });
+  return last ? last.order + 1 : 0;
+}
+
+async function getFirstOrder(db: Db, collection: string): Promise<number> {
+  const first = await db.collection(collection).findOne({ order: { $type: "number" } }, { sort: { order: 1 } });
+  return first && typeof first.order === "number" ? first.order - 1 : 0;
+}
+
+export async function upsertTestimonial(testimonial: { id?: string; quote: string; author: string; role: string }) {
+  const quote = testimonial.quote.trim();
+  const author = testimonial.author.trim();
+  const role = testimonial.role.trim();
+  if (!quote || !author) throw new Error("Quote and author are required.");
+  const db = await getDb();
+  await ensureBootstrapped(db);
+
+  if (testimonial.id) {
+    if (!ObjectId.isValid(testimonial.id)) throw new Error("Invalid testimonial id.");
+    const result = await db
+      .collection("testimonials")
+      .updateOne({ _id: new ObjectId(testimonial.id) }, { $set: { quote, author, role } });
+    if (result.matchedCount === 0) throw new Error("This testimonial no longer exists.");
+    return;
+  }
+
+  await db.collection("testimonials").insertOne({ quote, author, role, order: await getNextOrder(db, "testimonials") });
+}
+
+export async function deleteTestimonial(id: string) {
+  if (!ObjectId.isValid(id)) throw new Error("Invalid testimonial id.");
+  const db = await getDb();
+  await db.collection("testimonials").deleteOne({ _id: new ObjectId(id) });
 }
 
 export async function upsertProject(project: {
@@ -627,7 +723,7 @@ export async function upsertProject(project: {
   const summary = project.summary.trim();
   if (!title || !summary) throw new Error("Project title and summary are required.");
   const searchKey = project.originalTitle?.trim() || title;
-  const count = await db.collection("projects").countDocuments();
+  const newItemOrder = await getNextOrder(db, "projects");
 
   try {
     await db.collection("projects").updateOne(
@@ -647,8 +743,9 @@ export async function upsertProject(project: {
           videos: project.videos || [],
           customVariables: project.customVariables || {},
           content: project.content || "",
-          order: typeof project.order === "number" ? project.order : count,
+          ...(typeof project.order === "number" ? { order: project.order } : {}),
         },
+        ...(typeof project.order === "number" ? {} : { $setOnInsert: { order: newItemOrder } }),
       },
       { upsert: true },
     );
@@ -680,7 +777,7 @@ export async function upsertArticleGroup(group: {
   if (!name || !slug || !description) throw new Error("Group name, slug, and description are required.");
 
   const searchKey = group.originalSlug?.trim().toLowerCase() || slug;
-  const count = await db.collection("articleGroups").countDocuments();
+  const newItemOrder = await getNextOrder(db, "articleGroups");
 
   try {
     await db.collection("articleGroups").updateOne(
@@ -691,8 +788,9 @@ export async function upsertArticleGroup(group: {
           slug,
           description,
           coverImage: group.coverImage || "",
-          order: typeof group.order === "number" ? group.order : count,
+          ...(typeof group.order === "number" ? { order: group.order } : {}),
         },
+        ...(typeof group.order === "number" ? {} : { $setOnInsert: { order: newItemOrder } }),
       },
       { upsert: true },
     );
@@ -716,10 +814,19 @@ export async function deleteArticleGroup(slug: string) {
   await db.collection("articleGroups").deleteOne({ slug });
 }
 
+async function getUnusedGallerySlug(db: Db, slug: string): Promise<string> {
+  let candidate = slug;
+  for (let suffix = 2; await db.collection("galleryGroups").findOne({ slug: candidate }); suffix++) {
+    candidate = `${slug}-${suffix}`;
+  }
+  return candidate;
+}
+
 export async function upsertGalleryGroup(group: {
   title: string;
   slug: string;
   description?: string;
+  date?: string;
   images?: GalleryImage[];
   order?: number;
   originalSlug?: string;
@@ -727,11 +834,15 @@ export async function upsertGalleryGroup(group: {
   const db = await getDb();
   await ensureBootstrapped(db);
   const title = group.title.trim();
-  const slug = group.slug.trim().toLowerCase();
-  if (!title || !slug) throw new Error("Gallery title and slug are required.");
-  const searchKey = group.originalSlug?.trim().toLowerCase() || slug;
-  const count = await db.collection("galleryGroups").countDocuments();
+  const requestedSlug = group.slug.trim().toLowerCase();
+  if (!title || !requestedSlug) throw new Error("Gallery title and slug are required.");
+  const originalSlug = group.originalSlug?.trim().toLowerCase();
+  // Two posts can share a title, so a new one must never replace an old one.
+  const slug = originalSlug ? requestedSlug : await getUnusedGallerySlug(db, requestedSlug);
+  const searchKey = originalSlug || slug;
+  const newItemOrder = await getFirstOrder(db, "galleryGroups");
   const images = normalizeGalleryImages(group.images).map((image, index) => ({ ...image, order: index }));
+  const date = normalizeGalleryDate(group.date);
 
   try {
     await db.collection("galleryGroups").updateOne(
@@ -742,8 +853,11 @@ export async function upsertGalleryGroup(group: {
           slug,
           description: group.description?.trim() || "",
           images,
-          order: typeof group.order === "number" ? group.order : count,
+          ...(date ? { date } : {}),
+          ...(typeof group.order === "number" ? { order: group.order } : {}),
         },
+        ...(date ? {} : { $unset: { date: "" } }),
+        ...(typeof group.order === "number" ? {} : { $setOnInsert: { order: newItemOrder } }),
       },
       { upsert: true },
     );
@@ -781,7 +895,7 @@ export async function upsertArticle(article: {
   const slug = article.slug.trim().toLowerCase();
   if (!title || !slug) throw new Error("Article title and slug are required.");
   const searchKey = article.originalSlug?.trim().toLowerCase() || slug;
-  const count = await db.collection("articles").countDocuments();
+  const newItemOrder = await getNextOrder(db, "articles");
 
   try {
     await db.collection("articles").updateOne(
@@ -800,8 +914,9 @@ export async function upsertArticle(article: {
           thumbnail: article.thumbnail?.trim() || article.pictures?.[0] || "",
           pictures: article.pictures || [],
           videos: article.videos || [],
-          order: typeof article.order === "number" ? article.order : count,
+          ...(typeof article.order === "number" ? { order: article.order } : {}),
         },
+        ...(typeof article.order === "number" ? {} : { $setOnInsert: { order: newItemOrder } }),
       },
       { upsert: true },
     );
@@ -827,7 +942,7 @@ export async function upsertSkill(skill: {
   const db = await getDb();
   await ensureBootstrapped(db);
   const searchKey = skill.originalName || skill.name;
-  const count = await db.collection("skills").countDocuments();
+  const newItemOrder = await getNextOrder(db, "skills");
 
   await db.collection("skills").updateOne(
     { name: searchKey },
@@ -836,8 +951,9 @@ export async function upsertSkill(skill: {
         name: skill.name,
         category: skill.category,
         level: skill.level,
-        order: typeof skill.order === "number" ? skill.order : count,
+        ...(typeof skill.order === "number" ? { order: skill.order } : {}),
       },
+      ...(typeof skill.order === "number" ? {} : { $setOnInsert: { order: newItemOrder } }),
     },
     { upsert: true }
   );
@@ -859,7 +975,7 @@ export async function upsertResumeItem(item: {
   const db = await getDb();
   await ensureBootstrapped(db);
   const searchKey = item.originalTitle || item.title;
-  const count = await db.collection("resumeItems").countDocuments();
+  const newItemOrder = await getNextOrder(db, "resumeItems");
 
   await db.collection("resumeItems").updateOne(
     { title: searchKey },
@@ -868,8 +984,9 @@ export async function upsertResumeItem(item: {
         period: item.period,
         title: item.title,
         details: item.details,
-        order: typeof item.order === "number" ? item.order : count,
+        ...(typeof item.order === "number" ? { order: item.order } : {}),
       },
+      ...(typeof item.order === "number" ? {} : { $setOnInsert: { order: newItemOrder } }),
     },
     { upsert: true }
   );

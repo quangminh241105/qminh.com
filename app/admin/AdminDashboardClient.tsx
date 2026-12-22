@@ -20,6 +20,7 @@ import {
   deleteSkillServerAction,
   saveResumeItemServerAction,
   deleteResumeItemServerAction,
+  reorderItemsServerAction,
 } from "@/app/admin/actions";
 import {
   BriefcaseIcon,
@@ -37,6 +38,11 @@ import {
 } from "@/components/icons";
 import { Terminal } from "lucide-react";
 import MinecraftManager from "@/app/admin/_components/MinecraftManager";
+import CvManager from "@/app/admin/_components/CvManager";
+import LinksManager from "@/app/admin/_components/LinksManager";
+import MoveButtons, { moveItem } from "@/app/admin/_components/MoveButtons";
+import TestimonialsManager from "@/app/admin/_components/TestimonialsManager";
+import MediaLibrary from "@/app/admin/_components/MediaLibrary";
 
 type Props = {
   portfolio: PortfolioContent;
@@ -44,7 +50,7 @@ type Props = {
 };
 
 type AdminSide = "portfolio" | "minecraft";
-type Tab = "overview" | "profile" | "projects" | "blog" | "groups" | "gallery" | "resume" | "skills" | "media" | "minecraft";
+type Tab = "overview" | "profile" | "projects" | "blog" | "groups" | "gallery" | "resume" | "skills" | "links" | "testimonials" | "media" | "minecraft";
 
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -64,6 +70,7 @@ function uploadSlug(value: string, fallback = "untitled") {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    .replace(/đ/g, "d")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
@@ -80,6 +87,29 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
   const showStatus = (text: string, type: "success" | "error" = "success") => {
     setStatusMessage({ text, type });
     setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  // Shows the new order immediately, and puts the old one back if saving fails.
+  const reorder = async <T extends { id: string }>(
+    collection: Parameters<typeof reorderItemsServerAction>[0],
+    items: T[],
+    setItems: (items: T[]) => void,
+    from: number,
+    to: number,
+  ) => {
+    const next = moveItem(items, from, to);
+    setItems(next);
+    setIsSaving(true);
+    try {
+      const result = await reorderItemsServerAction(collection, next.map((item) => item.id));
+      if (!result.ok) throw new Error(result.error);
+      showStatus("Order saved");
+    } catch (err: unknown) {
+      setItems(items);
+      showStatus(getErrorMessage(err, "Failed to save the new order"), "error");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // ----------------------------------------------------
@@ -149,8 +179,8 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
       title: "",
       summary: "",
       technologies: "Next.js, TypeScript, Tailwind",
-      repoUrl: "https://github.com/",
-      demoUrl: "https://example.com",
+      repoUrl: "",
+      demoUrl: "",
       featured: false,
       layout: "standard",
       sections: [],
@@ -356,20 +386,32 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
   };
 
   // ----------------------------------------------------
-  // Gallery Groups CRUD
+  // Gallery Posts CRUD
   // ----------------------------------------------------
   const [galleryGroupsList, setGalleryGroupsList] = useState(portfolio.galleryGroups);
   const [editingGalleryGroup, setEditingGalleryGroup] = useState<{
     originalSlug?: string;
     title: string;
     slug: string;
+    slugEdited: boolean;
+    date: string;
     description: string;
     images: GalleryImage[];
     imageUrl: string;
   } | null>(null);
 
   const startNewGalleryGroup = () => {
-    setEditingGalleryGroup({ title: "", slug: "", description: "", images: [], imageUrl: "" });
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    setEditingGalleryGroup({
+      title: "",
+      slug: "",
+      slugEdited: false,
+      date: today,
+      description: "",
+      images: [],
+      imageUrl: "",
+    });
   };
 
   const handleSaveGalleryGroup = async (e: React.FormEvent) => {
@@ -381,30 +423,31 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
         originalSlug: editingGalleryGroup.originalSlug,
         title: editingGalleryGroup.title,
         slug: editingGalleryGroup.slug,
+        date: editingGalleryGroup.date,
         description: editingGalleryGroup.description,
         images: editingGalleryGroup.images.map((image, index) => ({ ...image, order: index })),
       });
       if (!result.ok) throw new Error(result.error);
-      showStatus(`Gallery group "${editingGalleryGroup.title}" saved!`);
+      showStatus(`Post "${editingGalleryGroup.title}" saved!`);
       setEditingGalleryGroup(null);
       window.location.reload();
     } catch (err: unknown) {
-      showStatus(getErrorMessage(err, "Failed to save gallery group"), "error");
+      showStatus(getErrorMessage(err, "Failed to save post"), "error");
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDeleteGalleryGroup = async (slug: string, title: string) => {
-    if (!confirm(`Delete gallery group "${title}" and its image references?`)) return;
+    if (!confirm(`Delete post "${title}" and its image references?`)) return;
     setIsSaving(true);
     try {
       const result = await deleteGalleryGroupServerAction(slug);
       if (!result.ok) throw new Error(result.error);
       setGalleryGroupsList((prev) => prev.filter((group) => group.slug !== slug));
-      showStatus(`Gallery group "${title}" deleted`);
+      showStatus(`Post "${title}" deleted`);
     } catch (err: unknown) {
-      showStatus(getErrorMessage(err, "Failed to delete gallery group"), "error");
+      showStatus(getErrorMessage(err, "Failed to delete post"), "error");
     } finally {
       setIsSaving(false);
     }
@@ -496,11 +539,20 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
     }
   };
 
+  // Testimonials are edited in their own component, which refreshes this prop.
+  const [testimonialsList, setTestimonialsList] = useState(portfolio.testimonials);
+  const [loadedTestimonials, setLoadedTestimonials] = useState(portfolio.testimonials);
+  if (loadedTestimonials !== portfolio.testimonials) {
+    setLoadedTestimonials(portfolio.testimonials);
+    setTestimonialsList(portfolio.testimonials);
+  }
+
   // ----------------------------------------------------
   // File Upload Helper
   // ----------------------------------------------------
   const [uploading, setUploading] = useState(false);
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
+  const [mediaRefreshKey, setMediaRefreshKey] = useState(0);
 
   const handleFileUpload = async (
     file: File,
@@ -523,6 +575,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
       if (!res.ok) throw new Error(data.error || "Upload failed");
 
       setUploadedUrl(data.url);
+      setMediaRefreshKey((prev) => prev + 1);
       showStatus(`Uploaded ${data.filename} successfully!`);
       return data.url;
     } catch (err: unknown) {
@@ -642,10 +695,12 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
               { id: "projects", label: `Projects (${projectsList.length})`, icon: BriefcaseIcon },
               { id: "blog", label: `Blog (${articlesList.length})`, icon: BookOpenIcon },
               { id: "groups", label: `Blog Groups (${articleGroupsList.length})`, icon: LayersIcon },
-              { id: "gallery", label: `Gallery (${galleryGroupsList.length})`, icon: ImageIcon },
+              { id: "gallery", label: `Gallery Posts (${galleryGroupsList.length})`, icon: ImageIcon },
               { id: "profile", label: "Profile & About", icon: UserIcon },
               { id: "resume", label: `About Timeline (${resumeList.length})`, icon: SlidersIcon },
               { id: "skills", label: `Skills (${skillsList.length})`, icon: SlidersIcon },
+              { id: "links", label: "Menu & Social Links", icon: LayersIcon },
+              { id: "testimonials", label: `Testimonials (${testimonialsList.length})`, icon: BookOpenIcon },
               { id: "media", label: "Media Upload", icon: UploadIcon },
               { id: "minecraft", label: "Minecraft RCON", icon: Terminal },
             ].map((tab) => {
@@ -735,7 +790,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
               </div>
 
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {projectsList.map((project) => (
+                {projectsList.map((project, index) => (
                   <div
                     key={project.title}
                     className="border-2 border-black bg-white p-5 shadow-[4px_4px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900 flex flex-col justify-between"
@@ -776,6 +831,13 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                     </div>
 
                     <div className="mt-5 flex items-center gap-2 border-t-2 border-black pt-3 dark:border-zinc-700">
+                      <MoveButtons
+                        index={index}
+                        count={projectsList.length}
+                        label={project.title}
+                        disabled={isSaving}
+                        onMove={(from, to) => reorder("projects", projectsList, setProjectsList, from, to)}
+                      />
                       <button
                         onClick={() => {
                           const cvList = Object.entries(project.customVariables || {}).map(([k, v]) => ({
@@ -1743,7 +1805,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
         </div>
       )}
 
-      {/* Tab 5: GALLERY CRUD */}
+      {/* Tab 5: GALLERY POSTS CRUD */}
       {activeTab === "gallery" && (
         <div className="mt-6 space-y-6">
           {!editingGalleryGroup ? (
@@ -1751,10 +1813,10 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h2 className="font-mono text-base font-black uppercase tracking-wider text-black dark:text-white">
-                    Manage Gallery Groups
+                    Gallery Posts
                   </h2>
                   <p className="mt-1 font-mono text-xs text-zinc-600 dark:text-zinc-400">
-                    Build Instagram-like collections with uploaded images, alt text, and captions.
+                    Share photo posts with carousels, captions, and dates.
                   </p>
                 </div>
                 <button
@@ -1762,22 +1824,22 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                   className="inline-flex items-center gap-1.5 border-2 border-black bg-[#ffe600] px-4 py-2 font-mono text-xs font-black uppercase tracking-wider text-black shadow-[3px_3px_0px_#000000] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5"
                 >
                   <PlusIcon className="h-4 w-4" />
-                  <span>Add Gallery Group</span>
+                  <span>New Post</span>
                 </button>
               </div>
 
               {galleryGroupsList.length > 0 ? (
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {galleryGroupsList.map((group) => (
+                  {galleryGroupsList.map((group, index) => (
                     <div
                       key={group.slug}
                       className="flex flex-col justify-between border-2 border-black bg-white p-5 shadow-[4px_4px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900"
                     >
                       <div>
                         <div className="grid grid-cols-3 gap-1 overflow-hidden border-2 border-black bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-950">
-                          {group.images.slice(0, 6).map((image, index) => (
+                          {group.images.slice(0, 6).map((image, imageIndex) => (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img key={`${image.url}-${index}`} src={image.url} alt={image.alt || group.title} className="aspect-square w-full object-cover" />
+                            <img key={`${image.url}-${imageIndex}`} src={image.url} alt={image.alt || group.title} className="aspect-square w-full object-cover" />
                           ))}
                           {group.images.length === 0 ? (
                             <div className="col-span-3 flex aspect-[3/1] items-center justify-center font-mono text-[10px] font-bold uppercase text-zinc-500">
@@ -1788,19 +1850,31 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                         <div className="mt-4 flex items-center justify-between gap-2">
                           <h3 className="font-mono text-base font-black uppercase text-black dark:text-white">{group.title}</h3>
                           <span className="border border-black bg-[#ffe600] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-black">
-                            {group.images.length} image{group.images.length === 1 ? "" : "s"}
+                            {group.images.length} photo{group.images.length === 1 ? "" : "s"}
                           </span>
                         </div>
-                        <p className="mt-1 font-mono text-xs text-zinc-500">/{group.slug}</p>
-                        <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">{group.description || "No description"}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-500">
+                          <span>/{group.slug}</span>
+                          {group.date ? <span>· {group.date}</span> : null}
+                        </div>
+                        <p className="mt-2 whitespace-pre-line text-xs text-zinc-600 dark:text-zinc-400">{group.description || "No caption"}</p>
                       </div>
                       <div className="mt-5 flex items-center gap-2 border-t-2 border-black pt-3 dark:border-zinc-700">
+                        <MoveButtons
+                          index={index}
+                          count={galleryGroupsList.length}
+                          label={group.title}
+                          disabled={isSaving}
+                          onMove={(from, to) => reorder("galleryGroups", galleryGroupsList, setGalleryGroupsList, from, to)}
+                        />
                         <button
                           onClick={() =>
                             setEditingGalleryGroup({
                               originalSlug: group.slug,
                               title: group.title,
                               slug: group.slug,
+                              slugEdited: true,
+                              date: group.date ?? "",
                               description: group.description,
                               images: group.images.map((image) => ({ ...image })),
                               imageUrl: "",
@@ -1824,7 +1898,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
               ) : (
                 <div className="border-2 border-dashed border-black p-12 text-center dark:border-zinc-700">
                   <ImageIcon className="mx-auto h-10 w-10" />
-                  <p className="mt-3 font-mono text-sm font-black uppercase">No gallery groups yet.</p>
+                  <p className="mt-3 font-mono text-sm font-black uppercase">No gallery posts yet.</p>
                 </div>
               )}
             </div>
@@ -1836,9 +1910,9 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
               <div className="flex items-center justify-between border-b-2 border-black pb-3 dark:border-zinc-700">
                 <div>
                   <h3 className="font-mono text-base font-black uppercase text-black dark:text-white">
-                    {editingGalleryGroup.originalSlug ? "Edit Gallery Group" : "Create Gallery Group"}
+                    {editingGalleryGroup.originalSlug ? "Edit Post" : "New Post"}
                   </h3>
-                  <p className="mt-1 font-mono text-[11px] text-zinc-500">Images are stored under /uploads/gallery/&lt;group&gt;.</p>
+                  <p className="mt-1 font-mono text-[11px] text-zinc-500">Images are stored under /uploads/gallery/&lt;post&gt;.</p>
                 </div>
                 <button type="button" onClick={() => setEditingGalleryGroup(null)} className="font-mono text-xs font-bold underline">
                   Cancel
@@ -1847,11 +1921,22 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
 
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div>
-                  <label className="block font-mono text-xs font-bold uppercase text-black dark:text-zinc-300">Group Title *</label>
+                  <label className="block font-mono text-xs font-bold uppercase text-black dark:text-zinc-300">Post Title *</label>
                   <input
                     required
                     value={editingGalleryGroup.title}
-                    onChange={(e) => setEditingGalleryGroup({ ...editingGalleryGroup, title: e.target.value })}
+                    onChange={(e) => {
+                      const nextTitle = e.target.value;
+                      setEditingGalleryGroup((current) => {
+                        if (!current) return current;
+                        const shouldSyncSlug = !current.originalSlug && !current.slugEdited;
+                        return {
+                          ...current,
+                          title: nextTitle,
+                          slug: shouldSyncSlug ? uploadSlug(nextTitle, "") : current.slug,
+                        };
+                      });
+                    }}
                     className="mt-1 w-full border-2 border-black bg-white p-2 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
                   />
                 </div>
@@ -1860,14 +1945,29 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                   <input
                     required
                     value={editingGalleryGroup.slug}
-                    onChange={(e) => setEditingGalleryGroup({ ...editingGalleryGroup, slug: e.target.value })}
+                    onChange={(e) =>
+                      setEditingGalleryGroup({
+                        ...editingGalleryGroup,
+                        slug: e.target.value,
+                        slugEdited: true,
+                      })
+                    }
+                    className="mt-1 w-full border-2 border-black bg-white p-2 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-mono text-xs font-bold uppercase text-black dark:text-zinc-300">Date</label>
+                  <input
+                    type="date"
+                    value={editingGalleryGroup.date}
+                    onChange={(e) => setEditingGalleryGroup({ ...editingGalleryGroup, date: e.target.value })}
                     className="mt-1 w-full border-2 border-black bg-white p-2 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block font-mono text-xs font-bold uppercase text-black dark:text-zinc-300">Description</label>
+                  <label className="block font-mono text-xs font-bold uppercase text-black dark:text-zinc-300">Caption</label>
                   <textarea
-                    rows={2}
+                    rows={3}
                     value={editingGalleryGroup.description}
                     onChange={(e) => setEditingGalleryGroup({ ...editingGalleryGroup, description: e.target.value })}
                     className="mt-1 w-full border-2 border-black bg-white p-2 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
@@ -1877,31 +1977,37 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                 <div className="md:col-span-2 border-2 border-black bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-950">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="font-mono text-xs font-black uppercase text-black dark:text-[#ffe600]">Gallery Images</p>
-                      <p className="mt-1 font-mono text-[11px] text-zinc-500">Use JPG, PNG, WEBP, or GIF. Captions appear on hover.</p>
+                      <p className="font-mono text-xs font-black uppercase text-black dark:text-[#ffe600]">Post Photos</p>
+                      <p className="mt-1 font-mono text-[11px] text-zinc-500">Use JPG, PNG, WEBP, or GIF. First photo is the post cover.</p>
                     </div>
                     <label className="cursor-pointer border-2 border-black bg-white px-2.5 py-1 font-mono text-[11px] font-bold uppercase shadow-[2px_2px_0px_#000000] hover:bg-[#ffe600]">
-                      Upload Image
+                      {uploading ? "Uploading..." : "Upload Images"}
                       <input
                         type="file"
+                        multiple
+                        disabled={uploading}
                         accept="image/jpeg,image/png,image/webp,image/gif"
                         className="hidden"
                         onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            const url = await handleFileUpload(
-                              file,
-                              `gallery/${uploadSlug(editingGalleryGroup.slug || editingGalleryGroup.title, "untitled")}`,
-                              "image",
-                            );
-                            if (url) {
-                              setEditingGalleryGroup({
-                                ...editingGalleryGroup,
-                                images: [...editingGalleryGroup.images, { url, alt: file.name, caption: "" }],
-                              });
+                          const input = e.target;
+                          const files = Array.from(input.files ?? []);
+                          const folder = `gallery/${uploadSlug(editingGalleryGroup.slug || editingGalleryGroup.title, "untitled")}`;
+                          const failed: string[] = [];
+                          for (const file of files) {
+                            const url = await handleFileUpload(file, folder, "image");
+                            if (!url) {
+                              failed.push(file.name);
+                              continue;
                             }
+                            const alt = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+                            setEditingGalleryGroup((current) =>
+                              current ? { ...current, images: [...current.images, { url, alt, caption: "" }] } : current,
+                            );
                           }
-                          e.target.value = "";
+                          if (failed.length > 0 && files.length > 1) {
+                            showStatus(`Could not upload: ${failed.join(", ")}`, "error");
+                          }
+                          input.value = "";
                         }}
                       />
                     </label>
@@ -1940,6 +2046,11 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                         <div className="relative overflow-hidden border border-black bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={image.url} alt={image.alt || "Gallery image preview"} className="aspect-square w-full object-cover" />
+                          {index === 0 ? (
+                            <span className="absolute left-1 top-1 border border-black bg-[#ffe600] px-1.5 py-0.5 font-mono text-[10px] font-black uppercase text-black">
+                              Cover
+                            </span>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => setEditingGalleryGroup({ ...editingGalleryGroup, images: editingGalleryGroup.images.filter((_, itemIndex) => itemIndex !== index) })}
@@ -1948,6 +2059,16 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                           >
                             ×
                           </button>
+                        </div>
+                        <div className="mt-2">
+                          <MoveButtons
+                            index={index}
+                            count={editingGalleryGroup.images.length}
+                            label={`image ${index + 1}`}
+                            onMove={(from, to) =>
+                              setEditingGalleryGroup({ ...editingGalleryGroup, images: moveItem(editingGalleryGroup.images, from, to) })
+                            }
+                          />
                         </div>
                         <input
                           value={image.alt}
@@ -1966,7 +2087,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                             images[index] = { ...images[index], caption: e.target.value };
                             setEditingGalleryGroup({ ...editingGalleryGroup, images });
                           }}
-                          placeholder="Caption shown on hover"
+                          placeholder="Photo caption"
                           className="mt-2 w-full border border-black p-1.5 font-mono text-[11px] dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
                         />
                       </div>
@@ -1980,7 +2101,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                   Cancel
                 </button>
                 <button type="submit" disabled={isSaving} className="border-2 border-black bg-[#ffe600] px-6 py-2 font-mono text-xs font-black uppercase shadow-[3px_3px_0px_#000000]">
-                  {isSaving ? "Saving..." : "Save Gallery"}
+                  {isSaving ? "Saving..." : "Save Post"}
                 </button>
               </div>
             </form>
@@ -2165,6 +2286,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
       {/* Tab 5: RESUME CRUD */}
       {activeTab === "resume" && (
         <div className="mt-6 space-y-6">
+          <CvManager resumeFile={portfolio.resumeFile} showStatus={showStatus} />
           <div className="flex justify-between items-center mb-4">
             <h2 className="font-mono text-base font-black uppercase tracking-wider text-black dark:text-white">
               About Timeline Items
@@ -2248,7 +2370,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
           )}
 
           <div className="space-y-3">
-            {resumeList.map((item) => (
+            {resumeList.map((item, index) => (
               <div
                 key={item.title}
                 className="border-2 border-black bg-white p-4 shadow-[3px_3px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900 flex justify-between items-start"
@@ -2262,7 +2384,14 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                   </h4>
                   <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{item.details}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  <MoveButtons
+                    index={index}
+                    count={resumeList.length}
+                    label={item.title}
+                    disabled={isSaving}
+                    onMove={(from, to) => reorder("resumeItems", resumeList, setResumeList, from, to)}
+                  />
                   <button
                     onClick={() =>
                       setEditingResume({
@@ -2376,7 +2505,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
           )}
 
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {skillsList.map((skill) => (
+            {skillsList.map((skill, index) => (
               <div
                 key={skill.name}
                 className="border-2 border-black bg-white p-4 shadow-[3px_3px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900 flex justify-between items-center"
@@ -2387,7 +2516,14 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                   </span>
                   <p className="font-mono text-[10px] text-zinc-500">{skill.category} • {skill.level}%</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  <MoveButtons
+                    index={index}
+                    count={skillsList.length}
+                    label={skill.name}
+                    disabled={isSaving}
+                    onMove={(from, to) => reorder("skills", skillsList, setSkillsList, from, to)}
+                  />
                   <button
                     onClick={() =>
                       setEditingSkill({
@@ -2414,65 +2550,82 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
         </div>
       )}
 
+      {activeTab === "links" && (
+        <LinksManager navItems={portfolio.navItems} socialLinks={portfolio.socialLinks} showStatus={showStatus} />
+      )}
+
+      {activeTab === "testimonials" && (
+        <TestimonialsManager
+          testimonials={testimonialsList}
+          isReordering={isSaving}
+          onMove={(from, to) => reorder("testimonials", testimonialsList, setTestimonialsList, from, to)}
+          showStatus={showStatus}
+        />
+      )}
+
       {/* Tab 7: MEDIA UPLOAD */}
       {activeTab === "media" && (
-        <div className="mt-6 border-2 border-black bg-white p-6 shadow-[5px_5px_0px_#000000] dark:border-[#ffe600] dark:bg-zinc-900">
-          <div className="border-b-2 border-black pb-3 dark:border-zinc-700">
-            <h2 className="font-mono text-base font-black uppercase text-black dark:text-white">
-              Direct Media Uploader
-            </h2>
-            <p className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
-              Upload pictures or videos to your local server storage (<code className="font-bold">/public/uploads/</code>).
-            </p>
-          </div>
+        <>
+          <div className="mt-6 border-2 border-black bg-white p-6 shadow-[5px_5px_0px_#000000] dark:border-[#ffe600] dark:bg-zinc-900">
+            <div className="border-b-2 border-black pb-3 dark:border-zinc-700">
+              <h2 className="font-mono text-base font-black uppercase text-black dark:text-white">
+                Direct Media Uploader
+              </h2>
+              <p className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
+                Upload pictures or videos to your site. They are served from <code className="font-bold">/uploads/</code>.
+              </p>
+            </div>
 
-          <div className="mt-6">
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-black p-12 bg-zinc-50 hover:bg-[#fffde6] transition-colors cursor-pointer dark:bg-zinc-950 dark:border-zinc-700">
-              <UploadIcon className="h-10 w-10 text-black dark:text-[#ffe600]" />
-              <span className="mt-3 font-mono text-sm font-black uppercase tracking-wider text-black dark:text-white">
-                {uploading ? "Uploading file..." : "Click or Drag File to Upload"}
-              </span>
-              <span className="mt-1 font-mono text-xs text-zinc-500">
-                Supports JPG, PNG, WEBP, GIF, MP4, WEBM, OGV, MOV (max 15MB for images, 50MB for videos)
-              </span>
-              <input
-                type="file"
-                disabled={uploading}
-                accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/ogg,video/quicktime"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    await handleFileUpload(file, "media", file.type.startsWith("image/") ? "image" : "video");
-                  }
-                  e.target.value = "";
-                }}
-              />
-            </label>
+            <div className="mt-6">
+              <label className="flex flex-col items-center justify-center border-2 border-dashed border-black p-12 bg-zinc-50 hover:bg-[#fffde6] transition-colors cursor-pointer dark:bg-zinc-950 dark:border-zinc-700">
+                <UploadIcon className="h-10 w-10 text-black dark:text-[#ffe600]" />
+                <span className="mt-3 font-mono text-sm font-black uppercase tracking-wider text-black dark:text-white">
+                  {uploading ? "Uploading file..." : "Click or Drag File to Upload"}
+                </span>
+                <span className="mt-1 font-mono text-xs text-zinc-500">
+                  Supports JPG, PNG, WEBP, GIF, MP4, WEBM, OGV, MOV (max 15MB for images, 50MB for videos)
+                </span>
+                <input
+                  type="file"
+                  disabled={uploading}
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/ogg,video/quicktime"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      await handleFileUpload(file, "media", file.type.startsWith("image/") ? "image" : "video");
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </label>
 
-            {uploadedUrl && (
-              <div className="mt-6 border-2 border-black bg-[#ffe600] p-4 text-black">
-                <p className="font-mono text-xs font-black uppercase">File URL Generated:</p>
-                <div className="mt-2 flex items-center gap-2">
-                  <input
-                    readOnly
-                    value={uploadedUrl}
-                    className="flex-1 border-2 border-black bg-white px-3 py-1.5 font-mono text-xs font-bold"
-                  />
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(uploadedUrl);
-                      showStatus("Copied URL to clipboard!");
-                    }}
-                    className="border-2 border-black bg-black text-white px-3 py-1.5 font-mono text-xs font-bold uppercase cursor-pointer"
-                  >
-                    Copy
-                  </button>
+              {uploadedUrl && (
+                <div className="mt-6 border-2 border-black bg-[#ffe600] p-4 text-black">
+                  <p className="font-mono text-xs font-black uppercase">File URL Generated:</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      readOnly
+                      value={uploadedUrl}
+                      className="flex-1 border-2 border-black bg-white px-3 py-1.5 font-mono text-xs font-bold"
+                    />
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(uploadedUrl);
+                        showStatus("Copied URL to clipboard!");
+                      }}
+                      className="border-2 border-black bg-black text-white px-3 py-1.5 font-mono text-xs font-bold uppercase cursor-pointer"
+                    >
+                      Copy
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+
+          <MediaLibrary showStatus={showStatus} refreshKey={mediaRefreshKey} />
+        </>
       )}
         </>
       )}
