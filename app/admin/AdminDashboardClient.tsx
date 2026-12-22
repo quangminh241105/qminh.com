@@ -20,6 +20,7 @@ import {
   deleteSkillServerAction,
   saveResumeItemServerAction,
   deleteResumeItemServerAction,
+  reorderItemsServerAction,
 } from "@/app/admin/actions";
 import {
   BriefcaseIcon,
@@ -37,6 +38,10 @@ import {
 } from "@/components/icons";
 import { Terminal } from "lucide-react";
 import MinecraftManager from "@/app/admin/_components/MinecraftManager";
+import CvManager from "@/app/admin/_components/CvManager";
+import LinksManager from "@/app/admin/_components/LinksManager";
+import MoveButtons, { moveItem } from "@/app/admin/_components/MoveButtons";
+import TestimonialsManager from "@/app/admin/_components/TestimonialsManager";
 
 type Props = {
   portfolio: PortfolioContent;
@@ -44,7 +49,7 @@ type Props = {
 };
 
 type AdminSide = "portfolio" | "minecraft";
-type Tab = "overview" | "profile" | "projects" | "blog" | "groups" | "gallery" | "resume" | "skills" | "media" | "minecraft";
+type Tab = "overview" | "profile" | "projects" | "blog" | "groups" | "gallery" | "resume" | "skills" | "links" | "testimonials" | "media" | "minecraft";
 
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -80,6 +85,29 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
   const showStatus = (text: string, type: "success" | "error" = "success") => {
     setStatusMessage({ text, type });
     setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  // Shows the new order immediately, and puts the old one back if saving fails.
+  const reorder = async <T extends { id: string }>(
+    collection: Parameters<typeof reorderItemsServerAction>[0],
+    items: T[],
+    setItems: (items: T[]) => void,
+    from: number,
+    to: number,
+  ) => {
+    const next = moveItem(items, from, to);
+    setItems(next);
+    setIsSaving(true);
+    try {
+      const result = await reorderItemsServerAction(collection, next.map((item) => item.id));
+      if (!result.ok) throw new Error(result.error);
+      showStatus("Order saved");
+    } catch (err: unknown) {
+      setItems(items);
+      showStatus(getErrorMessage(err, "Failed to save the new order"), "error");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // ----------------------------------------------------
@@ -149,8 +177,8 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
       title: "",
       summary: "",
       technologies: "Next.js, TypeScript, Tailwind",
-      repoUrl: "https://github.com/",
-      demoUrl: "https://example.com",
+      repoUrl: "",
+      demoUrl: "",
       featured: false,
       layout: "standard",
       sections: [],
@@ -496,6 +524,14 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
     }
   };
 
+  // Testimonials are edited in their own component, which refreshes this prop.
+  const [testimonialsList, setTestimonialsList] = useState(portfolio.testimonials);
+  const [loadedTestimonials, setLoadedTestimonials] = useState(portfolio.testimonials);
+  if (loadedTestimonials !== portfolio.testimonials) {
+    setLoadedTestimonials(portfolio.testimonials);
+    setTestimonialsList(portfolio.testimonials);
+  }
+
   // ----------------------------------------------------
   // File Upload Helper
   // ----------------------------------------------------
@@ -646,6 +682,8 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
               { id: "profile", label: "Profile & About", icon: UserIcon },
               { id: "resume", label: `About Timeline (${resumeList.length})`, icon: SlidersIcon },
               { id: "skills", label: `Skills (${skillsList.length})`, icon: SlidersIcon },
+              { id: "links", label: "Menu & Social Links", icon: LayersIcon },
+              { id: "testimonials", label: `Testimonials (${testimonialsList.length})`, icon: BookOpenIcon },
               { id: "media", label: "Media Upload", icon: UploadIcon },
               { id: "minecraft", label: "Minecraft RCON", icon: Terminal },
             ].map((tab) => {
@@ -735,7 +773,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
               </div>
 
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {projectsList.map((project) => (
+                {projectsList.map((project, index) => (
                   <div
                     key={project.title}
                     className="border-2 border-black bg-white p-5 shadow-[4px_4px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900 flex flex-col justify-between"
@@ -776,6 +814,13 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                     </div>
 
                     <div className="mt-5 flex items-center gap-2 border-t-2 border-black pt-3 dark:border-zinc-700">
+                      <MoveButtons
+                        index={index}
+                        count={projectsList.length}
+                        label={project.title}
+                        disabled={isSaving}
+                        onMove={(from, to) => reorder("projects", projectsList, setProjectsList, from, to)}
+                      />
                       <button
                         onClick={() => {
                           const cvList = Object.entries(project.customVariables || {}).map(([k, v]) => ({
@@ -1768,16 +1813,16 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
 
               {galleryGroupsList.length > 0 ? (
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {galleryGroupsList.map((group) => (
+                  {galleryGroupsList.map((group, index) => (
                     <div
                       key={group.slug}
                       className="flex flex-col justify-between border-2 border-black bg-white p-5 shadow-[4px_4px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900"
                     >
                       <div>
                         <div className="grid grid-cols-3 gap-1 overflow-hidden border-2 border-black bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-950">
-                          {group.images.slice(0, 6).map((image, index) => (
+                          {group.images.slice(0, 6).map((image, imageIndex) => (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img key={`${image.url}-${index}`} src={image.url} alt={image.alt || group.title} className="aspect-square w-full object-cover" />
+                            <img key={`${image.url}-${imageIndex}`} src={image.url} alt={image.alt || group.title} className="aspect-square w-full object-cover" />
                           ))}
                           {group.images.length === 0 ? (
                             <div className="col-span-3 flex aspect-[3/1] items-center justify-center font-mono text-[10px] font-bold uppercase text-zinc-500">
@@ -1795,6 +1840,13 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                         <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">{group.description || "No description"}</p>
                       </div>
                       <div className="mt-5 flex items-center gap-2 border-t-2 border-black pt-3 dark:border-zinc-700">
+                        <MoveButtons
+                          index={index}
+                          count={galleryGroupsList.length}
+                          label={group.title}
+                          disabled={isSaving}
+                          onMove={(from, to) => reorder("galleryGroups", galleryGroupsList, setGalleryGroupsList, from, to)}
+                        />
                         <button
                           onClick={() =>
                             setEditingGalleryGroup({
@@ -1881,27 +1933,33 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                       <p className="mt-1 font-mono text-[11px] text-zinc-500">Use JPG, PNG, WEBP, or GIF. Captions appear on hover.</p>
                     </div>
                     <label className="cursor-pointer border-2 border-black bg-white px-2.5 py-1 font-mono text-[11px] font-bold uppercase shadow-[2px_2px_0px_#000000] hover:bg-[#ffe600]">
-                      Upload Image
+                      {uploading ? "Uploading..." : "Upload Images"}
                       <input
                         type="file"
+                        multiple
+                        disabled={uploading}
                         accept="image/jpeg,image/png,image/webp,image/gif"
                         className="hidden"
                         onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            const url = await handleFileUpload(
-                              file,
-                              `gallery/${uploadSlug(editingGalleryGroup.slug || editingGalleryGroup.title, "untitled")}`,
-                              "image",
-                            );
-                            if (url) {
-                              setEditingGalleryGroup({
-                                ...editingGalleryGroup,
-                                images: [...editingGalleryGroup.images, { url, alt: file.name, caption: "" }],
-                              });
+                          const input = e.target;
+                          const files = Array.from(input.files ?? []);
+                          const folder = `gallery/${uploadSlug(editingGalleryGroup.slug || editingGalleryGroup.title, "untitled")}`;
+                          const failed: string[] = [];
+                          for (const file of files) {
+                            const url = await handleFileUpload(file, folder, "image");
+                            if (!url) {
+                              failed.push(file.name);
+                              continue;
                             }
+                            const alt = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+                            setEditingGalleryGroup((current) =>
+                              current ? { ...current, images: [...current.images, { url, alt, caption: "" }] } : current,
+                            );
                           }
-                          e.target.value = "";
+                          if (failed.length > 0 && files.length > 1) {
+                            showStatus(`Could not upload: ${failed.join(", ")}`, "error");
+                          }
+                          input.value = "";
                         }}
                       />
                     </label>
@@ -1948,6 +2006,16 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                           >
                             ×
                           </button>
+                        </div>
+                        <div className="mt-2">
+                          <MoveButtons
+                            index={index}
+                            count={editingGalleryGroup.images.length}
+                            label={`image ${index + 1}`}
+                            onMove={(from, to) =>
+                              setEditingGalleryGroup({ ...editingGalleryGroup, images: moveItem(editingGalleryGroup.images, from, to) })
+                            }
+                          />
                         </div>
                         <input
                           value={image.alt}
@@ -2165,6 +2233,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
       {/* Tab 5: RESUME CRUD */}
       {activeTab === "resume" && (
         <div className="mt-6 space-y-6">
+          <CvManager resumeFile={portfolio.resumeFile} showStatus={showStatus} />
           <div className="flex justify-between items-center mb-4">
             <h2 className="font-mono text-base font-black uppercase tracking-wider text-black dark:text-white">
               About Timeline Items
@@ -2248,7 +2317,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
           )}
 
           <div className="space-y-3">
-            {resumeList.map((item) => (
+            {resumeList.map((item, index) => (
               <div
                 key={item.title}
                 className="border-2 border-black bg-white p-4 shadow-[3px_3px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900 flex justify-between items-start"
@@ -2262,7 +2331,14 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                   </h4>
                   <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{item.details}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  <MoveButtons
+                    index={index}
+                    count={resumeList.length}
+                    label={item.title}
+                    disabled={isSaving}
+                    onMove={(from, to) => reorder("resumeItems", resumeList, setResumeList, from, to)}
+                  />
                   <button
                     onClick={() =>
                       setEditingResume({
@@ -2376,7 +2452,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
           )}
 
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {skillsList.map((skill) => (
+            {skillsList.map((skill, index) => (
               <div
                 key={skill.name}
                 className="border-2 border-black bg-white p-4 shadow-[3px_3px_0px_#000000] dark:border-zinc-700 dark:bg-zinc-900 flex justify-between items-center"
@@ -2387,7 +2463,14 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
                   </span>
                   <p className="font-mono text-[10px] text-zinc-500">{skill.category} • {skill.level}%</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  <MoveButtons
+                    index={index}
+                    count={skillsList.length}
+                    label={skill.name}
+                    disabled={isSaving}
+                    onMove={(from, to) => reorder("skills", skillsList, setSkillsList, from, to)}
+                  />
                   <button
                     onClick={() =>
                       setEditingSkill({
@@ -2412,6 +2495,19 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
             ))}
           </div>
         </div>
+      )}
+
+      {activeTab === "links" && (
+        <LinksManager navItems={portfolio.navItems} socialLinks={portfolio.socialLinks} showStatus={showStatus} />
+      )}
+
+      {activeTab === "testimonials" && (
+        <TestimonialsManager
+          testimonials={testimonialsList}
+          isReordering={isSaving}
+          onMove={(from, to) => reorder("testimonials", testimonialsList, setTestimonialsList, from, to)}
+          showStatus={showStatus}
+        />
       )}
 
       {/* Tab 7: MEDIA UPLOAD */}

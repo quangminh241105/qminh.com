@@ -1,12 +1,13 @@
 import SectionTitle from "@/components/SectionTitle";
 import BlogBrowser from "@/components/BlogBrowser";
 import { getPortfolioContent } from "@/lib/portfolio-db";
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Blog | Quang Minh",
   description: "Notes and practical engineering thoughts from Quang Minh.",
-};
+  path: "/blog",
+});
 
 type PageProps = {
   searchParams?: Promise<{ group?: string }>;

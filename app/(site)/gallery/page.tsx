@@ -1,12 +1,14 @@
-import type { Metadata } from "next";
+import GalleryGrid from "@/components/GalleryGrid";
 import SectionTitle from "@/components/SectionTitle";
 import { ImageIcon } from "@/components/icons";
 import { getPortfolioContent } from "@/lib/portfolio-db";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Gallery | Quang Minh",
   description: "Grouped snapshots, experiments, and visual notes from Quang Minh.",
-};
+  path: "/gallery",
+});
 
 export default async function GalleryPage() {
   const portfolio = await getPortfolioContent();
@@ -43,23 +45,7 @@ export default async function GalleryPage() {
               </div>
 
               {group.images.length > 0 ? (
-                <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
-                  {group.images.map((image, index) => (
-                    <figure key={`${image.url}-${index}`} className="group relative mb-3 break-inside-avoid overflow-hidden border-2 border-black bg-zinc-200 shadow-[3px_3px_0px_#000000] dark:border-zinc-600 dark:bg-zinc-800 dark:shadow-[3px_3px_0px_#ffffff]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={image.url}
-                        alt={image.alt || `${group.title} image ${index + 1}`}
-                        className="block h-auto w-full grayscale-[15%] transition duration-300 group-hover:scale-105 group-hover:grayscale-0"
-                      />
-                      {image.caption ? (
-                        <figcaption className="absolute inset-x-0 bottom-0 translate-y-full bg-black/85 px-3 py-2 font-mono text-[11px] leading-4 text-white transition-transform duration-200 group-hover:translate-y-0">
-                          {image.caption}
-                        </figcaption>
-                      ) : null}
-                    </figure>
-                  ))}
-                </div>
+                <GalleryGrid title={group.title} images={group.images} />
               ) : (
                 <div className="border-2 border-dashed border-black p-8 text-center font-mono text-xs font-bold uppercase text-zinc-500 dark:border-zinc-700">
                   This collection is ready for its first image.

@@ -15,18 +15,27 @@ export function timingSafeEqual(a: string, b: string): boolean {
 
 export function isValidAdminApiKey(value: string | null | undefined): boolean {
   const candidate = value?.trim();
-  return Boolean(candidate && timingSafeEqual(candidate, getAdminApiKey().trim()));
+  const expected = getAdminApiKey();
+  return Boolean(candidate && expected && timingSafeEqual(candidate, expected));
 }
 
-function getSessionSecret(): string {
-  return process.env.ADMIN_SESSION_SECRET || "default_local_dev_secret_replace_in_prod";
+// There are deliberately no built-in defaults: this repository is public, so a
+// fallback value would be a working credential. Missing config disables admin.
+function getSessionSecret(): string | undefined {
+  return process.env.ADMIN_SESSION_SECRET?.trim() || undefined;
 }
 
-function getAdminApiKey(): string {
-  return process.env.ADMIN_API_KEY || "Obsidian_Bruh2411";
+function getAdminApiKey(): string | undefined {
+  return process.env.ADMIN_API_KEY?.trim() || undefined;
+}
+
+export function isAdminAuthConfigured(): boolean {
+  return Boolean(getSessionSecret() && getAdminApiKey());
 }
 
 export async function signSession(payload: Record<string, unknown>, secret = getSessionSecret()): Promise<string> {
+  if (!secret) throw new Error("ADMIN_SESSION_SECRET is not configured.");
+
   const dataString = JSON.stringify({
     ...payload,
     iat: Date.now(),
@@ -53,7 +62,7 @@ export async function verifySession(
   secret = getSessionSecret()
 ): Promise<Record<string, unknown> | null> {
   try {
-    if (!token) return null;
+    if (!token || !secret) return null;
     const parts = token.split(".");
     if (parts.length !== 2) return null;
     const [payloadBase64, signatureBase64] = parts;
@@ -115,6 +124,5 @@ export async function isAuthenticatedAdmin(): Promise<boolean> {
 }
 
 export function verifyAdminPassword(password: string): boolean {
-  const expectedKey = getAdminApiKey();
-  return timingSafeEqual(password.trim(), expectedKey.trim());
+  return isValidAdminApiKey(password);
 }

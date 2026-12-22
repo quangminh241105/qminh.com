@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { marked } from "marked";
 import { getPortfolioContent } from "@/lib/portfolio-db";
 import { getProjectSlug } from "@/lib/project-slug";
+import { pageMetadata } from "@/lib/seo";
 import ContentSections from "@/components/ContentSections";
 import { ArrowLeftIcon, ExternalLinkIcon, GitHubIcon, ImageIcon, VideoIcon, SlidersIcon } from "@/components/icons";
 
@@ -14,10 +16,12 @@ export async function generateMetadata({ params }: PageProps) {
   const portfolio = await getPortfolioContent();
   const project = portfolio.projects.find((item) => getProjectSlug(item) === slug);
   if (!project) return { title: "Project Not Found" };
-  return {
+  return pageMetadata({
     title: `${project.title} | ${portfolio.name}'s Projects`,
     description: project.summary,
-  };
+    path: `/projects/${slug}`,
+    image: project.thumbnail,
+  });
 }
 
 export default async function ProjectDetailPage({ params }: PageProps) {
@@ -29,6 +33,11 @@ export default async function ProjectDetailPage({ params }: PageProps) {
     notFound();
   }
 
+  const contentHtml = marked.parse(
+    project.content.trim() ||
+      "I designed and built this project focusing on clean code architecture, type safety, and practical UX with reusable modules and testable abstractions.",
+    { async: false },
+  ) as string;
   const customVarEntries = Object.entries(project.customVariables ?? {});
   const beforeSections = project.sections.filter((section) => section.placement === "before-content");
   const afterSections = project.sections.filter((section) => section.placement === "after-content");
@@ -160,10 +169,10 @@ export default async function ProjectDetailPage({ params }: PageProps) {
           <h2 className="font-mono text-lg font-black uppercase text-black dark:text-white">
             Architecture & Highlights
           </h2>
-          <p className="mt-4 font-sans text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
-            {project.content ||
-              "I designed and built this project focusing on clean code architecture, type safety, and practical UX with reusable modules and testable abstractions."}
-          </p>
+          <div
+            className="prose prose-slate mt-4 max-w-none dark:prose-invert prose-a:text-blue-700 dark:prose-a:text-blue-300"
+            dangerouslySetInnerHTML={{ __html: contentHtml }}
+          />
         </article>
 
         <aside className="space-y-6">

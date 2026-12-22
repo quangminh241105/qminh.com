@@ -139,18 +139,20 @@ export default async function Home() {
       </section>
 
       {/* Testimonials Section */}
-      <section className="mx-auto mt-20 w-full max-w-6xl px-4 sm:px-6 lg:px-8">
-        <SectionTitle
-          eyebrow="Feedback"
-          title="What Others Say"
-          description="Testimonials and feedback from mentors, team leads, and project collaborators."
-        />
-        <div className="mt-8 grid gap-6 md:grid-cols-2">
-          {portfolio.testimonials.map((testimonial) => (
-            <TestimonialCard key={testimonial.author} testimonial={testimonial} />
-          ))}
-        </div>
-      </section>
+      {portfolio.testimonials.length > 0 ? (
+        <section className="mx-auto mt-20 w-full max-w-6xl px-4 sm:px-6 lg:px-8">
+          <SectionTitle
+            eyebrow="Feedback"
+            title="What Others Say"
+            description="Testimonials and feedback from mentors, team leads, and project collaborators."
+          />
+          <div className="mt-8 grid gap-6 md:grid-cols-2">
+            {portfolio.testimonials.map((testimonial) => (
+              <TestimonialCard key={testimonial.id} testimonial={testimonial} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* Collaboration Callout */}
       <section className="mx-auto mt-20 w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">

@@ -101,13 +101,14 @@ Security hardening included:
 
 A secure admin UI is available at `/admin`.
 
+- `ADMIN_API_KEY` and `ADMIN_SESSION_SECRET` are both required. There are no default values, so admin access stays disabled until they are set.
 - Login creates an HttpOnly signed session cookie.
 - The browser never stores `ADMIN_API_KEY` in local storage.
 - Sign out removes the session cookie.
 
 ### Updating the public CV
 
-From `/admin`, open the `Resume` tab and use the `Public CV` upload area. The upload is protected by the existing admin session and accepts only `.doc`, `.docx`, and `.pdf` files up to 10MB. The file signature, extension, and MIME type are checked before it is stored. Uploading a replacement updates the public download links and removes the previous managed CV file.
+From `/admin`, open the `About Timeline` tab and use the `Public CV` upload area. The upload is protected by the existing admin session and accepts only `.doc`, `.docx`, and `.pdf` files up to 10MB. The file signature, extension, and MIME type are checked before it is stored. Uploading a replacement updates the public download links and removes the previous managed CV file.
 
 Uploaded CVs and other media are stored in `public/uploads` and served through the runtime upload route, so files created after the Docker build remain accessible. In deployment, keep `UPLOADS_HOST_PATH` pointed at persistent storage so uploads survive redeploys.
 

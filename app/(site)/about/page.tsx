@@ -3,10 +3,13 @@ import SectionTitle from "@/components/SectionTitle";
 import SkillsChart from "@/components/SkillsChart";
 import { getPortfolioContent } from "@/lib/portfolio-db";
 import { UserIcon, SparklesIcon, BriefcaseIcon, CalendarIcon } from "@/components/icons";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMetadata({
   title: "About Me | Quang Minh",
-};
+  description: "Background, skills, education, and experience of Quang Minh.",
+  path: "/about",
+});
 
 export default async function AboutPage() {
   const portfolio = await getPortfolioContent();
@@ -117,7 +120,7 @@ export default async function AboutPage() {
       </section>
 
       <div className="mt-12 flex">
-        <Button href="/resume.txt" variant="primary">
+        <Button href={portfolio.resumeFile?.url ?? "/resume.txt"} variant="primary" newTab>
           View Full Resume →
         </Button>
       </div>

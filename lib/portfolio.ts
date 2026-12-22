@@ -93,12 +93,16 @@ export class Project {
 }
 
 export class Testimonial {
+  public readonly id: string;
+
   constructor(
     public readonly quote: string,
     public readonly author: string,
     public readonly role: string,
     public readonly order?: number,
-  ) {}
+  ) {
+    this.id = author;
+  }
 }
 
 export class Article {
@@ -227,62 +231,10 @@ export class PortfolioStore {
     new Skill("GitHub Actions", "DevOps", 68, 7),
   ];
 
-  readonly projects = [
-    new Project(
-      "Campus Event Hub",
-      "A portal where students browse, register, and receive reminders for department events.",
-      ["Next.js", "TypeScript", "Tailwind"],
-      "https://github.com/",
-      "https://example.com",
-      true,
-      [],
-      [],
-      { "Role": "Full-Stack Developer", "Status": "Completed", "Database": "MongoDB" },
-      "Campus Event Hub is an event discovery and reservation platform built for university departments. It simplifies how organizers manage registrations, track attendance via QR codes, and send automated notifications.",
-      0
-    ),
-    new Project(
-      "Study Sprint Tracker",
-      "A productivity dashboard for planning Pomodoro sessions, streaks, and weekly reports.",
-      ["React", "TypeScript", "Node.js"],
-      "https://github.com/",
-      "https://example.com",
-      true,
-      [],
-      [],
-      { "Role": "Frontend Lead", "Status": "Active", "Version": "v1.2.0" },
-      "Study Sprint Tracker helps students maintain productive focus habits through customizable Pomodoro sprints, streak visualization, and weekly summary charts.",
-      1
-    ),
-    new Project(
-      "IT Knowledge Notes",
-      "A markdown knowledge base for networking, OS, and data structure notes with search.",
-      ["Next.js", "MDX", "Vercel"],
-      "https://github.com/",
-      "https://example.com",
-      false,
-      [],
-      [],
-      { "Role": "Author & Maintainer", "Category": "Documentation" },
-      "A comprehensive, searchable repository of technical study guides, algorithms, networking cheat sheets, and systems architecture summaries.",
-      2
-    ),
-  ];
+  // Real projects and testimonials are added from the admin panel.
+  readonly projects: Project[] = [];
 
-  readonly testimonials = [
-    new Testimonial(
-      "Minh consistently writes clean, understandable code and communicates technical choices clearly.",
-      "Team Lead",
-      "Student Software Project",
-      0
-    ),
-    new Testimonial(
-      "Strong problem-solving mindset and excellent ownership from prototype to polish.",
-      "Mentor",
-      "Frontend Internship Program",
-      1
-    ),
-  ];
+  readonly testimonials: Testimonial[] = [];
 
   readonly galleryGroups: GalleryGroup[] = [];
 

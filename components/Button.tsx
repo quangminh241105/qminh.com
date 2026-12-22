@@ -33,10 +33,20 @@ type ButtonProps = VariantProps<typeof buttonVariants> & {
   onClick?: () => void;
   type?: "button" | "submit" | "reset";
   disabled?: boolean;
+  /** Opens href in a new tab with a plain anchor. Use for files and other sites. */
+  newTab?: boolean;
 };
 
-export default function Button({ children, href, variant, className, onClick, type = "button", disabled }: ButtonProps) {
+export default function Button({ children, href, variant, className, onClick, type = "button", disabled, newTab }: ButtonProps) {
   const classes = cn(buttonVariants({ variant }), disabled && "opacity-50 cursor-not-allowed", className);
+
+  if (href && newTab) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className={classes}>
+        {children}
+      </a>
+    );
+  }
 
   if (href) {
     return (
