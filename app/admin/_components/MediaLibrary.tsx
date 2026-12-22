@@ -211,7 +211,7 @@ export default function MediaLibrary({ showStatus, refreshKey }: MediaLibraryPro
             Media Library
           </h2>
           <p className="mt-1 font-mono text-xs text-zinc-600 dark:text-zinc-400">
-            Browse, filter, and clean up files in <code className="font-bold">/public/uploads/</code>.
+            Browse, filter, and clean up files in <code className="font-bold">/uploads/</code>.
           </p>
           <p className="mt-1 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
             Note: A file uploaded into a form that has not been saved yet shows as unused until you save that item.
@@ -391,7 +391,7 @@ export default function MediaLibrary({ showStatus, refreshKey }: MediaLibraryPro
       {/* Empty State */}
       {!isLoading && !error && files.length === 0 ? (
         <div className="border-2 border-dashed border-black p-10 text-center font-mono text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-          No uploaded files found in <code className="font-bold">/public/uploads/</code>.
+          No uploaded files found in <code className="font-bold">/uploads/</code>.
         </div>
       ) : null}
 

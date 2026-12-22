@@ -94,7 +94,8 @@ function parseRange(header: string | null, size: number): { start: number; end: 
 async function openS3(s3: S3Storage, key: string, range: string | null, headOnly: boolean): Promise<OpenedObject> {
   const target = { Bucket: s3.bucket, Key: key };
   try {
-    const head = await s3.client.send(new HeadObjectCommand(target));
+    // Fail fast, so a stuck S3 server does not hold up files that have a local copy.
+    const head = await s3.client.send(new HeadObjectCommand(target), { requestTimeout: 5000 });
     const total = head.ContentLength ?? 0;
     const parsed = parseRange(range, total);
     if (parsed === "invalid") return { status: "bad-range" };
