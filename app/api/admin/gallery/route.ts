@@ -24,8 +24,9 @@ export async function POST(request: NextRequest) {
       title: typeof body.title === "string" ? body.title : "",
       slug: typeof body.slug === "string" ? body.slug : "",
       description: typeof body.description === "string" ? body.description : "",
+      date: typeof body.date === "string" ? body.date : undefined,
       images: Array.isArray(body.images) ? body.images : [],
-      order: body.order,
+      order: typeof body.order === "number" ? body.order : undefined,
     });
     return NextResponse.json({ ok: true, message: "Gallery group saved successfully" });
   } catch (error: unknown) {
