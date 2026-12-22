@@ -377,6 +377,7 @@ export async function saveGalleryGroupServerAction(data: {
   title: string;
   slug: string;
   description: string;
+  date?: string;
   images: GalleryImage[];
   order?: number;
   originalSlug?: string;
