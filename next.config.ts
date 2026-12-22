@@ -34,7 +34,8 @@ const nextConfig: NextConfig = {
   // Server Actions from an older build.
   deploymentId: process.env.NEXT_DEPLOYMENT_ID,
   allowedDevOrigins: ["qminh.com", "localhost:3000"],
-  serverExternalPackages: ["mongodb"],
+  // The S3 client is also loaded by scripts/migrate-uploads-to-s3.mjs in the image.
+  serverExternalPackages: ["mongodb", "@aws-sdk/client-s3"],
   images: {
     remotePatterns: [
       {

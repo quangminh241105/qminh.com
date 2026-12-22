@@ -1,10 +1,8 @@
-import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { openUploadedFile } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const UPLOAD_ROOT = path.resolve(process.cwd(), "public", "uploads");
 
 const CONTENT_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -22,65 +20,40 @@ const CONTENT_TYPES: Record<string, string> = {
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
-function resolveUploadPath(segments: string[]) {
-  if (
-    segments.length === 0 ||
-    segments.some((segment) => !segment || segment === "." || segment === ".." || segment.includes("/") || segment.includes("\\") || segment.includes("\0"))
-  ) {
-    return null;
-  }
+type RouteContext = { params: Promise<{ path: string[] }> };
 
-  const candidate = path.resolve(UPLOAD_ROOT, ...segments);
-  const rootPrefix = `${UPLOAD_ROOT}${path.sep}`;
-  return candidate.startsWith(rootPrefix) ? candidate : null;
-}
-
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ path: string[] }> },
-) {
+async function serve(request: Request, { params }: RouteContext, headOnly: boolean): Promise<Response> {
   const { path: segments } = await params;
-  const filePath = resolveUploadPath(segments);
-
-  if (!filePath) {
-    return new Response("Invalid upload path", { status: 400 });
-  }
 
   try {
-    const fileInfo = await stat(filePath);
-    if (!fileInfo.isFile()) {
-      return new Response("Not found", { status: 404 });
-    }
+    const file = await openUploadedFile(segments, { range: request.headers.get("range"), headOnly });
+    if (!file) return new Response("Invalid upload path", { status: 400 });
+    if (file.status === "not-found") return new Response("Not found", { status: 404 });
+    if (file.status === "bad-range") return new Response("Range not satisfiable", { status: 416 });
 
-    const file = await readFile(filePath);
-    const extension = path.extname(filePath).toLowerCase();
-
-    return new Response(new Uint8Array(file), {
+    const extension = path.extname(segments[segments.length - 1]).toLowerCase();
+    return new Response(file.body, {
+      // Browsers need partial responses to seek in videos, and Safari to play them at all.
+      status: file.contentRange ? 206 : 200,
       headers: {
         "Content-Type": CONTENT_TYPES[extension] || "application/octet-stream",
-        "Content-Length": String(file.byteLength),
+        "Content-Length": String(file.size),
+        "Accept-Ranges": "bytes",
         "Cache-Control": "public, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
+        ...(file.contentRange ? { "Content-Range": file.contentRange } : {}),
       },
     });
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") {
-      return new Response("Not found", { status: 404 });
-    }
-
     console.error("[uploads] Failed to serve file:", error);
     return new Response("Unable to read upload", { status: 500 });
   }
 }
 
-export async function HEAD(
-  request: Request,
-  context: { params: Promise<{ path: string[] }> },
-) {
-  const response = await GET(request, context);
-  return new Response(null, {
-    status: response.status,
-    headers: response.headers,
-  });
+export function GET(request: Request, context: RouteContext) {
+  return serve(request, context, false);
+}
+
+export function HEAD(request: Request, context: RouteContext) {
+  return serve(request, context, true);
 }
