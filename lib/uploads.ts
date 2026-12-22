@@ -14,8 +14,8 @@ function toUrl(key: string): string {
 
 function keyFromUrl(url: string): string | null {
   try {
-    const pathname = new URL(url, "http://local-upload-host").pathname;
-    if (!pathname.startsWith("/uploads/")) return null;
+    const { origin, pathname } = new URL(url, "http://local-upload-host");
+    if (origin !== "http://local-upload-host" || !pathname.startsWith("/uploads/")) return null;
     return toKey(pathname.slice("/uploads/".length).split("/").map(decodeURIComponent));
   } catch {
     return null;

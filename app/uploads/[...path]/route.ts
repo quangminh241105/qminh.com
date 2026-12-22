@@ -31,6 +31,12 @@ async function serve(request: Request, { params }: RouteContext, headOnly: boole
     if (file.status === "not-found") return new Response("Not found", { status: 404 });
     if (file.status === "bad-range") return new Response("Range not satisfiable", { status: 416 });
 
+    // Next.js does not cancel the body when the visitor left before it was sent.
+    if (request.signal.aborted) {
+      await file.body?.cancel();
+      return new Response(null, { status: 499 });
+    }
+
     const extension = path.extname(segments[segments.length - 1]).toLowerCase();
     return new Response(file.body, {
       // Browsers need partial responses to seek in videos, and Safari to play them at all.

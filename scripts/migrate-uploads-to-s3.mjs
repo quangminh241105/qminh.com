@@ -3,8 +3,7 @@
 //
 // Usage: node scripts/migrate-uploads-to-s3.mjs [--dry-run]
 
-import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,9 +53,10 @@ const entries = await readdir(UPLOAD_DIR, { recursive: true, withFileTypes: true
 const counts = { copied: 0, skipped: 0, failed: 0 };
 
 for (const entry of entries) {
-  if (!entry.isFile() || entry.name.startsWith(".")) continue;
+  if (!entry.isFile()) continue;
   const filePath = path.join(entry.parentPath, entry.name);
   const Key = path.relative(UPLOAD_DIR, filePath).split(path.sep).join("/");
+  if (Key.split("/").some((part) => part.startsWith("."))) continue;
   try {
     const { size } = await stat(filePath);
     if ((await remoteSize(Key)) === size) {
@@ -65,7 +65,7 @@ for (const entry of entries) {
     }
     if (!dryRun) {
       const ContentType = CONTENT_TYPES[path.extname(Key).toLowerCase()] ?? "application/octet-stream";
-      await client.send(new PutObjectCommand({ Bucket, Key, Body: createReadStream(filePath), ContentLength: size, ContentType }));
+      await client.send(new PutObjectCommand({ Bucket, Key, Body: await readFile(filePath), ContentLength: size, ContentType }));
       if ((await remoteSize(Key)) !== size) throw new Error("size does not match after upload");
     }
     counts.copied++;

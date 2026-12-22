@@ -46,7 +46,8 @@ function getS3(): S3Storage | undefined {
       credentials: { accessKeyId, secretAccessKey },
       forcePathStyle: true,
       maxAttempts: 2,
-      requestHandler: { connectionTimeout: 3000 },
+      // Without the throw option the SDK only logs a warning when a request times out.
+      requestHandler: { connectionTimeout: 3000, requestTimeout: 30_000, throwOnRequestTimeout: true },
       // The newer default checksums are not supported by every S3-compatible server.
       requestChecksumCalculation: "WHEN_REQUIRED",
       responseChecksumValidation: "WHEN_REQUIRED",
@@ -137,11 +138,18 @@ export async function openObject(
   { range = null, headOnly = false }: { range?: string | null; headOnly?: boolean } = {},
 ): Promise<OpenedObject> {
   const s3 = getS3();
-  if (s3) {
+  if (!s3) return openLocal(key, range, headOnly);
+
+  // The local folder still serves files that have not been migrated yet, and
+  // any file it has a copy of while S3 is down.
+  try {
     const object = await openS3(s3, key, range, headOnly);
     if (object.status !== "not-found") return object;
+  } catch (error) {
+    const local = await openLocal(key, range, headOnly);
+    if (local.status === "not-found") throw error;
+    return local;
   }
-  // With S3 on, this still serves files that have not been migrated yet.
   return openLocal(key, range, headOnly);
 }
 
