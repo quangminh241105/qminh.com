@@ -42,6 +42,7 @@ import CvManager from "@/app/admin/_components/CvManager";
 import LinksManager from "@/app/admin/_components/LinksManager";
 import MoveButtons, { moveItem } from "@/app/admin/_components/MoveButtons";
 import TestimonialsManager from "@/app/admin/_components/TestimonialsManager";
+import MediaLibrary from "@/app/admin/_components/MediaLibrary";
 
 type Props = {
   portfolio: PortfolioContent;
@@ -537,6 +538,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
   // ----------------------------------------------------
   const [uploading, setUploading] = useState(false);
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
+  const [mediaRefreshKey, setMediaRefreshKey] = useState(0);
 
   const handleFileUpload = async (
     file: File,
@@ -559,6 +561,7 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
       if (!res.ok) throw new Error(data.error || "Upload failed");
 
       setUploadedUrl(data.url);
+      setMediaRefreshKey((prev) => prev + 1);
       showStatus(`Uploaded ${data.filename} successfully!`);
       return data.url;
     } catch (err: unknown) {
@@ -2512,63 +2515,67 @@ export default function AdminDashboardClient({ portfolio, dbHealth }: Props) {
 
       {/* Tab 7: MEDIA UPLOAD */}
       {activeTab === "media" && (
-        <div className="mt-6 border-2 border-black bg-white p-6 shadow-[5px_5px_0px_#000000] dark:border-[#ffe600] dark:bg-zinc-900">
-          <div className="border-b-2 border-black pb-3 dark:border-zinc-700">
-            <h2 className="font-mono text-base font-black uppercase text-black dark:text-white">
-              Direct Media Uploader
-            </h2>
-            <p className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
-              Upload pictures or videos to your local server storage (<code className="font-bold">/public/uploads/</code>).
-            </p>
-          </div>
+        <>
+          <div className="mt-6 border-2 border-black bg-white p-6 shadow-[5px_5px_0px_#000000] dark:border-[#ffe600] dark:bg-zinc-900">
+            <div className="border-b-2 border-black pb-3 dark:border-zinc-700">
+              <h2 className="font-mono text-base font-black uppercase text-black dark:text-white">
+                Direct Media Uploader
+              </h2>
+              <p className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
+                Upload pictures or videos to your local server storage (<code className="font-bold">/public/uploads/</code>).
+              </p>
+            </div>
 
-          <div className="mt-6">
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-black p-12 bg-zinc-50 hover:bg-[#fffde6] transition-colors cursor-pointer dark:bg-zinc-950 dark:border-zinc-700">
-              <UploadIcon className="h-10 w-10 text-black dark:text-[#ffe600]" />
-              <span className="mt-3 font-mono text-sm font-black uppercase tracking-wider text-black dark:text-white">
-                {uploading ? "Uploading file..." : "Click or Drag File to Upload"}
-              </span>
-              <span className="mt-1 font-mono text-xs text-zinc-500">
-                Supports JPG, PNG, WEBP, GIF, MP4, WEBM, OGV, MOV (max 15MB for images, 50MB for videos)
-              </span>
-              <input
-                type="file"
-                disabled={uploading}
-                accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/ogg,video/quicktime"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    await handleFileUpload(file, "media", file.type.startsWith("image/") ? "image" : "video");
-                  }
-                  e.target.value = "";
-                }}
-              />
-            </label>
+            <div className="mt-6">
+              <label className="flex flex-col items-center justify-center border-2 border-dashed border-black p-12 bg-zinc-50 hover:bg-[#fffde6] transition-colors cursor-pointer dark:bg-zinc-950 dark:border-zinc-700">
+                <UploadIcon className="h-10 w-10 text-black dark:text-[#ffe600]" />
+                <span className="mt-3 font-mono text-sm font-black uppercase tracking-wider text-black dark:text-white">
+                  {uploading ? "Uploading file..." : "Click or Drag File to Upload"}
+                </span>
+                <span className="mt-1 font-mono text-xs text-zinc-500">
+                  Supports JPG, PNG, WEBP, GIF, MP4, WEBM, OGV, MOV (max 15MB for images, 50MB for videos)
+                </span>
+                <input
+                  type="file"
+                  disabled={uploading}
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/ogg,video/quicktime"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      await handleFileUpload(file, "media", file.type.startsWith("image/") ? "image" : "video");
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </label>
 
-            {uploadedUrl && (
-              <div className="mt-6 border-2 border-black bg-[#ffe600] p-4 text-black">
-                <p className="font-mono text-xs font-black uppercase">File URL Generated:</p>
-                <div className="mt-2 flex items-center gap-2">
-                  <input
-                    readOnly
-                    value={uploadedUrl}
-                    className="flex-1 border-2 border-black bg-white px-3 py-1.5 font-mono text-xs font-bold"
-                  />
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(uploadedUrl);
-                      showStatus("Copied URL to clipboard!");
-                    }}
-                    className="border-2 border-black bg-black text-white px-3 py-1.5 font-mono text-xs font-bold uppercase cursor-pointer"
-                  >
-                    Copy
-                  </button>
+              {uploadedUrl && (
+                <div className="mt-6 border-2 border-black bg-[#ffe600] p-4 text-black">
+                  <p className="font-mono text-xs font-black uppercase">File URL Generated:</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      readOnly
+                      value={uploadedUrl}
+                      className="flex-1 border-2 border-black bg-white px-3 py-1.5 font-mono text-xs font-bold"
+                    />
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(uploadedUrl);
+                        showStatus("Copied URL to clipboard!");
+                      }}
+                      className="border-2 border-black bg-black text-white px-3 py-1.5 font-mono text-xs font-bold uppercase cursor-pointer"
+                    >
+                      Copy
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+
+          <MediaLibrary showStatus={showStatus} refreshKey={mediaRefreshKey} />
+        </>
       )}
         </>
       )}
